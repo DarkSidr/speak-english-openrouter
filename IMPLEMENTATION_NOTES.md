@@ -163,7 +163,7 @@ Verified in this working session, on the build that is in `release/`:
   and every backend operation through a fake host context and fake fetch.
 - `release/speak-english-openrouter-0.3.0.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`08a470a0…98651f` for this build). The package script
+  the `.sha256` verifies (`c111a13c…02e3a5` for this build). The package script
   is manifest-driven and uses `zip -X`.
 - **LearnHarness 0.7.0 standalone smoke test** (the installed 0.7.0 app, not the
   0.8.0 checkout): installed the built `dist/` with `scripts/install.mjs` into a
@@ -218,3 +218,53 @@ Verified in this working session, on the build that is in `release/`:
   included in the package.
 - Catalog model counts (46 TTS / 36 STT) are what the public API returned on the
   session date; they are not hard-coded anywhere in the plugin.
+
+## 0.4.0: pronunciation hint, AI feedback, free conversation
+
+Three features were added on top of the 0.3.0 edition without changing the
+stored-data model (store version stays 3; new settings get their defaults when
+an older file is opened).
+
+1. **Pronunciation hint.** `pronunciation-hint` sends one sentence to the
+   LearnHarness text model with an English prompt (prompt lives in
+   `src/backend/pronunciation-hint.cjs`) and asks for JSON `{ipa, stress, tip}`.
+   The reply is parsed with the same `extractJson`/`badReply` helpers as the
+   other text operations, length-capped, and stored as
+   `sentence.pronunciationHint`, so it is generated once and survives restarts.
+   The shadowing screen shows it under the reference sentence; `force: true`
+   regenerates it. Tests cover parsing, caching and regeneration.
+2. **AI pronunciation feedback.** The public catalog gained a third list,
+   `feedback`, fetched from `/api/v1/models?input_modalities=audio` and filtered
+   to models that accept audio and answer with text (batch variants, routers and
+   non-audio models are excluded). It is cached together with the speech catalog
+   (cache version 2). New setting `feedbackModel` (default empty = off, validated
+   as a model id). `pronunciation-feedback` checks the recording locally first
+   (silent takes are rejected with their peak level and no paid request), then
+   calls OpenRouter `POST /api/v1/chat/completions` with an `input_audio` content
+   part and `response_format: {type: "json_object"}`. The prompt asks for
+   accuracy/fluency/completeness estimates, at most five word issues and a short
+   summary; numbers are clamped, strings capped. The UI labels the result as an
+   experimental estimate, not a calibrated score. The request builder and parser
+   are in `src/backend/speech/feedback.cjs`.
+3. **Free conversation.** `conversation-reply` does the whole turn in one
+   operation: validates and transcribes the recording (silent/no-speech checks
+   shared with shadowing), maps at most the last ten turns into model messages,
+   asks the LearnHarness text model for JSON `{reply, corrections, tip}` (a plain
+   text reply still works and simply has no corrections), synthesizes the reply
+   with the configured TTS voice and returns text, corrections and audio. The
+   prompt and parser are in `src/backend/conversation.cjs`; the screen is
+   `src/frontend/conversation-screen.js` and the level comes from the new
+   `cefrLevel` setting (A1–C2, default B1).
+
+Both paid speech features reuse the existing error mapping: `SpeechError` now
+carries interpolation parameters, so the silent-recording message shows the
+measured peak. The settings page shows the analysis-model picker with search,
+manual id entry, description and an explicit "off" state; the catalog line
+counts all three model lists.
+
+Verification: `npm test` (240 tests), `npm run check`, `npm run build`,
+`npm run package`, plus a headless-browser smoke test against the standalone
+server with a seeded passage: home, passage, shadowing (hint button), settings
+(all three catalogs and the analysis picker) and the conversation screen all
+render with no console errors. No paid API call was made during development; the
+new OpenRouter paths are covered by mocked responses only.

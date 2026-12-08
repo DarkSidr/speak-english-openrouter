@@ -22,7 +22,7 @@ test('a new store starts empty with the agreed defaults', t => {
   assert.deepEqual(state.settings, {
     language: 'zh', nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
     modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '', feedbackModel: '',
-    retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3,
+    retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
   });
 });
 
@@ -189,7 +189,7 @@ const VERSION_2 = {
   settings: {
     language: 'en', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', languagesConfirmed: true,
     modelOverride: null, ttsModel: 'eleven_v4', ttsVoice: 'cgSgspJ2msm6clMCkdW9', questionVoice: 'cjVigY5qzO86Huf0OWal', azureRegion: 'swedencentral',
-    retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3,
+    retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
   },
   passages: {}, sentences: {},
   attempts: [{ id: 'a1', sentenceId: 's2', kind: 'shadow', at: 3500, said: null, timedOut: false, responseMs: null, speakMs: null, scores: { overall: 91 }, problems: [] }],

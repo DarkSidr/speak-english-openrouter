@@ -81,6 +81,21 @@ function renderExercises(app, parent, signal) {
   parent.append(box);
 }
 
+/** Free conversation: no passage, no schedule; every turn is transcribed, answered and spoken back. */
+function renderConversation(app, parent, signal) {
+  parent.replaceChildren();
+  const { settings, secrets } = app.state;
+  const ready = secrets.openRouterKey && settings.ttsModel !== '' && settings.sttModel !== '';
+  const box = el('div', 'se-notice se-review');
+  box.append(el('p', 'se-label', t('自由对话')));
+  box.append(el('p', 'se-muted', t('不带段落地自由聊天：你说一句，模型回答并读给你听，还会轻轻纠正你的说法。每一轮都会产生语音和模型费用。')));
+  const actions = el('div', 'se-actions');
+  box.append(actions);
+  app.ui.button(actions, t('开始自由对话'), () => app.go({ name: 'conversation' }), signal, { variant: 'default', disabled: !ready });
+  if (!ready) box.append(el('p', 'se-muted', t('先填好密钥、合成模型和转写模型。')));
+  parent.append(box);
+}
+
 function passageRow(app, passage) {
   const row = el('button', 'se-passage-row');
   row.type = 'button';
@@ -108,8 +123,9 @@ export function homeScreen(app, root, signal) {
   const notices = el('div');
   const review = el('div');
   const exercises = el('div');
+  const conversation = el('div');
   const passages = el('div', 'se-passages');
-  root.append(languages, notices, review, exercises, header);
+  root.append(languages, notices, review, exercises, conversation, header);
   const error = errorLine(root);
   root.append(passages);
 
@@ -122,6 +138,7 @@ export function homeScreen(app, root, signal) {
     renderNotices(app, notices, buttons.signal);
     renderReview(app, review, buttons.signal);
     renderExercises(app, exercises, buttons.signal);
+    renderConversation(app, conversation, buttons.signal);
     renderPassages(app, passages);
   };
   render();

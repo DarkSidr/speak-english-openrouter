@@ -4,6 +4,8 @@
 module.exports = {
   // Tasks given to the model
   '发音提示': 'Pronunciation hint',
+  '自由对话': 'Free conversation',
+  '对话难度应为 A1 到 C2 之一。': 'The conversation level must be one of A1 to C2.',
   '发音分析模型应为 OpenRouter 的模型 ID，例如 author/model。': 'The pronunciation-analysis model must be an OpenRouter model id such as author/model.',
   '还没有选择发音分析模型，请到插件设置里选择。': 'No pronunciation-analysis model is selected. Choose one in the plugin settings.',
   '翻译': 'The translation',

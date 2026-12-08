@@ -18,6 +18,7 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * readingSpeed           what the learner reads per second in their own language (characters or words, by language), for the start limit
  * startAllowanceSeconds  thinking time added to the reading time, for the start limit
  * speakingTimeFactor     speaking limit as a multiple of the reference audio's length
+ * cefrLevel              difficulty the free-conversation partner aims at, A1..C2
  * explainAfterFailures   failures on one sentence before the plugin suggests an explanation
  */
 const defaultSettings = () => ({
@@ -36,6 +37,7 @@ const defaultSettings = () => ({
   readingSpeed: DEFAULT_READING_SPEED[LANGUAGES[DEFAULT_NATIVE].readBy],
   startAllowanceSeconds: 3,
   speakingTimeFactor: 2,
+  cefrLevel: 'B1',
   explainAfterFailures: 3,
 });
 
@@ -45,6 +47,8 @@ const isModel = value => value !== null && typeof value === 'object' && typeof v
 
 // Each rule returns true when the value is acceptable; the text is shown to the user when it is not.
 const isOptional = (value, check) => value === '' || check(value);
+
+const CEFR_LEVELS = Object.freeze(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 
 const RULES = {
   language: [value => INTERFACE_LANGUAGES.includes(value), mark('界面语言只能是中文或英文。')],
@@ -62,6 +66,7 @@ const RULES = {
   readingSpeed: [value => inRange(value, 1, 20), mark('读题速度应在 1 到 20 之间。')],
   startAllowanceSeconds: [value => inRange(value, 0, 30), mark('思考时间应在 0 到 30 秒之间。')],
   speakingTimeFactor: [value => inRange(value, 1, 5), mark('说话时限应为原声时长的 1 到 5 倍。')],
+  cefrLevel: [value => CEFR_LEVELS.includes(value), mark('对话难度应为 A1 到 C2 之一。')],
   explainAfterFailures: [value => wholeInRange(value, 1, 20), mark('提示讲解的次数应为 1 到 20 的整数。')],
 };
 
@@ -109,4 +114,4 @@ function applySettingsPatch(current, patch) {
   return next;
 }
 
-module.exports = { defaultSettings, applySettingsPatch };
+module.exports = { defaultSettings, applySettingsPatch, CEFR_LEVELS };

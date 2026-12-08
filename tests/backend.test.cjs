@@ -406,6 +406,50 @@ test('pronunciation feedback is refused without a model or a key, and a silent t
   assert.equal(backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions').length, 0, 'a silent take costs nothing');
 });
 
+test('free conversation transcribes the turn, asks the text model and returns a spoken reply with corrections', async t => {
+  const conversation = JSON.stringify({
+    reply: 'Sounds good! What time works for you?',
+    corrections: [{ learner: 'I very like it', better: 'I really like it', why: 'really, not very' }],
+    tip: 'Try a full sentence next time.',
+  });
+  const backend = harness(t, { reply: conversation });
+  await speechSetup(backend);
+  const result = await backend.call('conversation-reply', {
+    turns: [{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hi! How are you?' }],
+    wavBase64,
+  });
+  assert.equal(result.transcript, 'hello');
+  assert.equal(result.reply, 'Sounds good! What time works for you?');
+  assert.deepEqual(result.corrections, [{ learner: 'I very like it', better: 'I really like it', why: 'really, not very' }]);
+  assert.equal(result.tip, 'Try a full sentence next time.');
+  assert.equal(result.audio.mime, 'audio/mpeg');
+  assert.equal(result.ttsModel, TTS_MODEL);
+  assert.equal(result.sttModel, STT_MODEL);
+  assert.equal(backend.asked.length, 1);
+  const request = backend.asked[0];
+  assert.match(request.context.systemPrompt, /CEFR level is B1/);
+  assert.deepEqual(request.context.messages.map(message => message.role), ['user', 'assistant', 'user']);
+  assert.equal(request.context.messages[2].content, 'hello');
+  assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/transcriptions').length, 1);
+  assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/speech').length, 1);
+});
+
+test('a conversation turn without speech is reported and nothing else is billed', async t => {
+  const backend = harness(t, { reply: JSON.stringify({ reply: 'Hello!', corrections: [], tip: '' }), transcription: () => Response.json({ text: '  ', usage: { seconds: 1 } }) });
+  await speechSetup(backend);
+  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64 }), /没有听到/);
+  assert.equal(backend.asked.length, 0);
+  assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/speech').length, 0);
+});
+
+test('a silent conversation recording is not sent at all', async t => {
+  const backend = harness(t, { reply: JSON.stringify({ reply: 'Hello!', corrections: [], tip: '' }) });
+  await speechSetup(backend);
+  const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
+  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64: silent }), /录音里几乎没有声音（峰值 0%/);
+  assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/transcriptions').length, 0);
+});
+
 test('a silent take is reported before a billed transcription request', async t => {
   const backend = harness(t);
   await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });

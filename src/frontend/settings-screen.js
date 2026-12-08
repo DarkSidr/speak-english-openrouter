@@ -87,6 +87,7 @@ function settingsRows(env, settings) {
     }, Number),
     row('startAllowanceSeconds', t('思考时间（秒）'), settings.startAllowanceSeconds, 'number', { min: 0, max: 30, step: 1 }, Number),
     row('speakingTimeFactor', t('说话时限（原声时长的几倍）'), settings.speakingTimeFactor, 'number', { min: 1, max: 5, step: 0.5 }, Number),
+    row('cefrLevel', t('对话难度（CEFR）'), settings.cefrLevel, 'dropdown', { description: t('自由对话时模型使用的难度。'), options: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => ({ value: level, label: level })) }),
     row('explainAfterFailures', t('几次没说出来后提示讲解'), settings.explainAfterFailures, 'number', { min: 1, max: 20, step: 1 }, Number),
   ];
 }

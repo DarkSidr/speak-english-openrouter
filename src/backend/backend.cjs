@@ -5,7 +5,7 @@ const { openStore } = require('./store.cjs');
 const { openSecrets } = require('./secrets.cjs');
 const { openAudioFiles } = require('./audio-files.cjs');
 const { applySettingsPatch } = require('./settings.cjs');
-const { translatePassage } = require('./translate.cjs');
+const { translatePassage, resolveModel } = require('./translate.cjs');
 const { requestHint } = require('./pronunciation-hint.cjs');
 const { checkConfirmedPassage, addPassage, removePassage, attachAudio, addReading, clientView } = require('./passages.cjs');
 const { requireSentence, requirePassage } = require('./records.cjs');
@@ -21,6 +21,8 @@ const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
 const { recordingLevel } = require('./speech/wav.cjs');
 const { requestPronunciationFeedback } = require('./speech/feedback.cjs');
+const { conversationSystemPrompt, sanitizeTurns, parseConversationReply } = require('./conversation.cjs');
+const { replyText } = require('./model-reply.cjs');
 const { suggestQuestions, requireQuestion, addQuestions, removeQuestion, attachQuestionAudio } = require('./questions.cjs');
 const { recordListen, recordResponse } = require('./exercises.cjs');
 const { LANGUAGES, DEFAULT_TARGET } = require('./languages.cjs');
@@ -251,6 +253,53 @@ function createBackend(ctx, services = {}) {
     return { base64: Buffer.from(audio.bytes).toString('base64'), mime: audio.mime, seconds: audio.seconds, modelId, voice };
   }
 
+  /** One turn of the free conversation: transcribe, ask the text model for a spoken reply, synthesize it. */
+  async function conversationReply({ turns, wavBase64 }) {
+    const current = settings();
+    const key = requireApiKey();
+    const sttModel = requireSttModel();
+    const tts = requireTtsSetup();
+    const { nativeLanguage, targetLanguage } = current;
+    const wav = decodeWav(wavBase64);
+    const level = recordingLevel(wav);
+    if (level && level.peak * 100 < 0.5) {
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${(level.peak * 100).toFixed(1)}% over ${level.seconds.toFixed(1)} s`, null, { peak: Math.round(level.peak * 1000) / 10 });
+    }
+    const transcription = await transcribeAudio({
+      wav,
+      modelId: sttModel,
+      language: LANGUAGES[targetLanguage].tts,
+      key,
+      fetchImpl,
+      signal: ctx.signal,
+    });
+    const transcript = transcription.text.trim();
+    if (transcript === '') throw new SpeechError('openrouter', 'no-speech', 'OpenRouter heard no speech in the recording');
+    const history = sanitizeTurns(turns).map(turn => ({ role: turn.role, content: turn.text, timestamp: Date.now() }));
+    const model = await resolveModel(ctx.inference, current);
+    const message = await ctx.inference.complete({
+      model,
+      purpose: 'user',
+      context: {
+        systemPrompt: conversationSystemPrompt({ nativeLanguage, targetLanguage, level: current.cefrLevel }),
+        messages: [...history, { role: 'user', content: transcript, timestamp: Date.now() }],
+      },
+      options: { maxTokens: 900 },
+      signal: ctx.signal,
+    });
+    const parsed = parseConversationReply(replyText(message, t('自由对话')));
+    const audio = await speakText({ text: parsed.reply, modelId: tts.modelId, voice: tts.voice });
+    return {
+      transcript,
+      reply: parsed.reply,
+      corrections: parsed.corrections,
+      tip: parsed.tip,
+      audio: { base64: Buffer.from(audio.bytes).toString('base64'), mime: audio.mime, seconds: audio.seconds },
+      sttModel,
+      ttsModel: tts.modelId,
+    };
+  }
+
   /** Sends one recording to the chosen audio-input model for experimental pronunciation feedback. */
   async function pronunciationFeedback({ sentenceId, wavBase64 }) {
     const state = store.get();
@@ -350,6 +399,7 @@ function createBackend(ctx, services = {}) {
     'test-transcription': testTranscription,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
+    'conversation-reply': conversationReply,
     'save-settings': patch => { store.change(state => { state.settings = applySettingsPatch(state.settings, patch); }); return view(); },
     'set-secret': ({ name, value }) => { secrets.set(name, value); return view(); },
     'clear-secret': ({ name }) => { secrets.clear(name); return view(); },
