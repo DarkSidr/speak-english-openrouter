@@ -155,16 +155,19 @@ The key is only used in the backend; it is never put in a URL, log or error.
 Verified in this working session, on the build that is in `release/`:
 
 - `npm ci` (with a workspace-local npm cache), `npm test`, `npm run check`,
-  `npm run build` and `npm run package` all pass. Test count: **219 passing**
+  `npm run build` and `npm run package` all pass. Test count: **240 passing**
   (`node:test`, no network, no paid calls). `npm test` also covers: OpenRouter
   request shapes and error mapping, catalog fetching/caching/failure fallback,
   word comparison, WAV validation, settings validation, store v1→v3 and v2→v3
   upgrades with backups, secrets file permissions, audio file naming by mime,
   and every backend operation through a fake host context and fake fetch.
-- `release/speak-english-openrouter-0.3.0.zip` contains only
+- `release/speak-english-openrouter-0.4.0.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`c54bbaab…f75887` for this build). The package script
-  is manifest-driven and uses `zip -X`.
+  the `.sha256` verifies (`c54bbaab…f75887` for the local build). The package
+  script is manifest-driven and uses `zip -X`. GitHub Actions rebuilds the
+  archive on the runner and attaches its own `.sha256` to the GitHub Release;
+  ZIP entries store file timestamps, so the bytes of a CI build can differ from
+  a local build, but each `.sha256` always matches its own ZIP.
 - **LearnHarness 0.7.0 standalone smoke test** (the installed 0.7.0 app, not the
   0.8.0 checkout): installed the built `dist/` with `scripts/install.mjs` into a
   throwaway `LH_DATA_DIR` (the real user data directory was never touched),
@@ -274,3 +277,16 @@ server with a seeded passage: home, passage, shadowing (hint button), settings
 (all three catalogs and the analysis picker) and the conversation screen all
 render with no console errors. No paid API call was made during development; the
 new OpenRouter paths are covered by mocked responses only.
+
+### CI and release verification (0.4.0)
+
+- `CI` runs on `main` and `dev` for every push and pull request with Node 22:
+  `npm ci`, `npm test`, `npm run check`, `npm run build`. The first runs
+  exposed an `AbortSignal.timeout` difference on Node 22 (its timer is unref'd,
+  so a hung fetch could be cancelled before the timeout fired); `callService`
+  now uses a ref'd timer plus `AbortSignal.any`, and the suite passes on Node 22
+  and Node 26.
+- `Release` runs from a pushed `v*` tag or from the Actions tab. The v0.4.0 tag
+  built the plugin, re-ran the tests, packaged the ZIP and published the GitHub
+  Release https://github.com/DarkSidr/speak-english-openrouter/releases/tag/v0.4.0
+  with `speak-english-openrouter-0.4.0.zip` and its `.sha256`.
