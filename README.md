@@ -116,7 +116,7 @@ Open the plugin's settings page:
    plugin's own data folder (`data/secrets.json`, owner-only `0600`), never in
    the browser's `localStorage`, and it is only read by the plugin backend. The
    field clears after saving and the key is never shown again; the status next
-   to the label says "Set". Use **Check key** to verify it.
+   to the label says "Set". Use **Check the key** to verify it.
 2. **Speech synthesis (TTS).** Wait for the public model catalog to load (46 TTS
    models at the time of writing), pick a model that can return `mp3` or `wav`,
    then pick one of that model's own voices. Models that only return headerless
@@ -129,11 +129,12 @@ Open the plugin's settings page:
 
 Then:
 
-- **Check key** validates the key with `GET /key` (free).
-- **Generate test audio** synthesizes a short sentence with the chosen model and
-  voice (paid) and plays it.
-- **Test microphone and transcription** records about 4 seconds, transcribes it
-  and shows the same word comparison used in practice (paid).
+- **Check the key** validates the key with `GET /key` (free).
+- **Generate a test phrase** synthesizes a short sentence with the chosen model
+  and voice (paid) and plays it.
+- **Test the microphone and transcription** records about 4 seconds, transcribes
+  it, shows the recording's peak level and the same word comparison used in
+  practice (paid).
 
 Screens are in Chinese by default; the settings page can switch the interface to
 English. Changing the interface language updates the page immediately, while the
