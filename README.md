@@ -1,5 +1,7 @@
 # Speak English — OpenRouter Edition
 
+[![CI](https://github.com/DarkSidr/speak-english-openrouter/actions/workflows/ci.yml/badge.svg)](https://github.com/DarkSidr/speak-english-openrouter/actions/workflows/ci.yml)
+[![Release](https://github.com/DarkSidr/speak-english-openrouter/actions/workflows/release.yml/badge.svg)](https://github.com/DarkSidr/speak-english-openrouter/releases)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](./LICENSE)
 
 Turn what you want to say, written in your own language, into the language you
@@ -298,6 +300,18 @@ npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
 
 The package script is manifest-driven: the ZIP contains `<id>/dist/...` and
 unzipping it into `<data>/plugins/` installs the plugin.
+
+### Branches, CI and releases
+
+- `main` — stable, released code; `dev` — integration branch; short-lived
+  `feat/...` / `fix/...` branches are cut from `dev` and merged back into it by
+  pull request.
+- **CI** (`.github/workflows/ci.yml`) runs on every push and pull request to
+  `main` and `dev`: `npm ci`, `npm test`, `npm run check`, `npm run build`.
+- **Release** (`.github/workflows/release.yml`) runs on a pushed tag `v*` or
+  manually from the Actions tab: it bumps or reads the version, rebuilds and
+  re-tests, packages the ZIP and attaches the ZIP + `.sha256` to the GitHub
+  Release. See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for the exact flow.
 
 Manual/dev tools (they use the real OpenRouter API and cost credit; they read
 `OPENROUTER_API_KEY`, and optionally `TTS_MODEL`, `TTS_VOICE`, `STT_MODEL` from

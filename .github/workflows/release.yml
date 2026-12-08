@@ -1,0 +1,148 @@
+name: Release
+
+# Two ways to cut a release:
+#  1. Push a tag:            git tag -a v0.5.0 -m "..." && git push origin v0.5.0
+#  2. Actions -> Release -> Run workflow (bump=none releases the current version,
+#     bump=patch/minor/major bumps manifest.json + package.json, commits and tags).
+# The ZIP and its .sha256 are attached to the GitHub Release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (ignored when tag is given)
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+      tag:
+        description: Release an existing tag (for example v0.4.0). Empty = current main.
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Work out the version and the commit to build
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_BUMP: ${{ inputs.bump }}
+        run: |
+          set -euo pipefail
+          MODE="none"
+          TAG=""
+          VERSION=""
+          if [ "$EVENT" = "push" ] && [ "${REF#refs/tags/v}" != "$REF" ]; then
+            TAG="${REF#refs/tags/}"
+            VERSION="${TAG#v}"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_TAG" ]; then
+              TAG="$INPUT_TAG"
+              VERSION="${TAG#v}"
+            elif [ "$INPUT_BUMP" = "none" ]; then
+              VERSION="$(node -p "require('./manifest.json').version")"
+              TAG="v$VERSION"
+            else
+              VERSION="$(node -e "
+                const fs=require('fs');
+                const bump=process.env.INPUT_BUMP;
+                const packageJson=JSON.parse(fs.readFileSync('package.json','utf8'));
+                const manifest=JSON.parse(fs.readFileSync('manifest.json','utf8'));
+                const parts=manifest.version.split('.').map(Number);
+                if (bump==='major') { parts[0]+=1; parts[1]=0; parts[2]=0; }
+                else if (bump==='minor') { parts[1]+=1; parts[2]=0; }
+                else { parts[2]+=1; }
+                const next=parts.join('.');
+                packageJson.version=next; manifest.version=next;
+                fs.writeFileSync('package.json', JSON.stringify(packageJson,null,2)+'\n');
+                fs.writeFileSync('manifest.json', JSON.stringify(manifest,null,2)+'\n');
+                console.log(next);
+              ")"
+              TAG="v$VERSION"
+              MODE="bump"
+            fi
+          else
+            echo "Unsupported event: $EVENT" >&2
+            exit 1
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG (mode: $MODE)"
+
+      - name: Build the tagged commit when publishing an existing tag
+        if: steps.version.outputs.mode == 'none'
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.version.outputs.tag }}"
+          git fetch --tags --force origin
+          git rev-parse "refs/tags/$TAG" >/dev/null
+          git checkout --detach "refs/tags/$TAG"
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          if [ "$MANIFEST_VERSION" != "${{ steps.version.outputs.version }}" ]; then
+            echo "Tag $TAG contains manifest version $MANIFEST_VERSION" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - name: Install zip
+        run: sudo apt-get update && sudo apt-get install -y zip
+      - run: npm run package
+
+      - name: Commit the version bump and push the tag
+        if: steps.version.outputs.mode == 'bump'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json manifest.json
+          git commit -m "chore(release): $TAG"
+          git tag -a "$TAG" -m "$TAG"
+          git push origin "HEAD:${GITHUB_REF_NAME:-main}"
+          git push origin "$TAG"
+
+      - name: Publish the GitHub Release with the ZIP and checksum
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            release/*.zip
+            release/*.zip.sha256
+
+      - name: Keep the archive as a workflow artifact too
+        uses: actions/upload-artifact@v4
+        with:
+          name: speak-english-openrouter-${{ steps.version.outputs.version }}
+          path: |
+            release/*.zip
+            release/*.zip.sha256
