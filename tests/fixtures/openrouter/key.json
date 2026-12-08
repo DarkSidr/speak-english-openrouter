@@ -1,0 +1,1 @@
+{ "data": { "label": "test key", "is_free_tier": false, "usage": 1.25, "limit": 10, "rate_limit": { "requests": 60 } } }

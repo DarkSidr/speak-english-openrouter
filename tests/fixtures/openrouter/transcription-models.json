@@ -1,0 +1,31 @@
+{
+  "data": [
+    {
+      "id": "openai/whisper-1",
+      "name": "OpenAI: Whisper 1",
+      "description": "General-purpose speech recognition.",
+      "output_modalities": [
+        {
+          "type": "transcription",
+          "supported_parameters": {
+            "response_format": { "type": "enum", "values": ["json", "verbose_json"] },
+            "timestamp_granularities": { "type": "array", "items": { "type": "enum", "values": ["word", "segment"] } }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cohere/transcribe-2-nano",
+      "name": "Cohere: Transcribe 2 Nano",
+      "description": "Small, fast speech-to-text.",
+      "output_modalities": [
+        {
+          "type": "transcription",
+          "supported_parameters": {
+            "response_format": { "type": "enum", "values": ["json"] }
+          }
+        }
+      ]
+    }
+  ]
+}

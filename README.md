@@ -1,0 +1,290 @@
+# Speak English — OpenRouter Edition
+
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](./LICENSE)
+
+Turn what you want to say, written in your own language, into the language you
+are learning, and drill it until you can say it out loud without thinking. Paste
+a short passage; the plugin translates it, synthesizes reference audio, and takes
+you through listening, shadowing, reading along and recall. Sentences you can
+say enter spaced review, where each card shows only the meaning in your own
+language and you have a few seconds to start speaking.
+
+One OpenRouter key powers both kinds of speech:
+
+| What | Service | Where it is set |
+| --- | --- | --- |
+| Reference audio and question audio | OpenRouter text-to-speech | This plugin's settings |
+| Understanding a recording | OpenRouter transcription | This plugin's settings |
+| Translation, explanations, questions, lessons | The model configured in LearnHarness (the cheap slot by default) | LearnHarness settings, or this plugin's settings |
+
+Azure, ElevenLabs and OpenAI accounts are not needed. LearnHarness credentials
+are never read or copied: text operations use the model configuration that is
+already there.
+
+- LearnHarness plugin `apiVersion: 1`, `minAppVersion: 0.7.0`
+- Interface in Chinese and English, 33 practice languages
+- New profiles start with Russian → English (US)
+- Licence: AGPL-3.0-only; the FSRS-6 scheduler is MIT (see
+  [`FSRS-LICENSE.txt`](./FSRS-LICENSE.txt))
+
+## The method
+
+The plugin follows the routine in Li Xiaolai's *1000 Hours*: write what you want
+to say in your own language, have it turned into the language you are learning
+and into speech, shadow it, recite it, review it. It changes two things in that
+routine and adds a time limit:
+
+1. **Your own sentences.** Nothing comes from a textbook. You practise what you
+   actually need to say in a group meeting or in small talk, in the register you
+   choose (formal or casual).
+2. **The cue is the meaning, not the previous sentence.** Reciting a passage
+   trains "sentence 3 follows sentence 2". A card here shows the meaning in
+   your own language and asks for the sentence. Only this direction is scheduled.
+3. **Each sentence is scheduled by how well you remember it.** Review uses
+   FSRS-6 with a 95% target retention and a daily cap.
+4. **Speaking has a deadline.** A review card gives you time to read the cue
+   plus a few seconds to think; not starting in time counts as a miss. A missed
+   card comes back after 10 minutes.
+5. **You judge, the transcript informs.** Two buttons: *Said it* or *Missed it*.
+   The recording is transcribed and compared with the sentence in the background;
+   it never decides the schedule.
+6. **A sentence you keep missing gets sorted before it gets explained.** First
+   you try once more with no time limit. If you can say it, only speed is
+   missing and nothing is explained. If not, the model explains where the
+   sentence is hard and proposes a simpler wording or a split into two
+   sentences, which you can adopt in its place.
+
+## What you need
+
+- LearnHarness **0.7.0 or newer**.
+- An [OpenRouter](https://openrouter.ai/) account with credit.
+- For building from source only: Node.js 22+ and npm (the released ZIP needs
+  neither).
+
+Speech calls cost money on your OpenRouter balance: synthesis is billed by the
+model (usually per character), transcription usually per second of audio. The
+plugin does **not** hard-code prices or show invented cost estimates: check the
+model page in the OpenRouter catalog and your OpenRouter usage page. Choosing a
+model in the plugin is free; the two "test" buttons and any real synthesis or
+transcription are paid calls.
+
+## Install
+
+### From the release ZIP
+
+1. Download `speak-english-openrouter-<version>.zip` and check it against the
+   `.sha256` file (optional):
+
+   ```sh
+   shasum -a 256 -c speak-english-openrouter-0.3.0.zip.sha256
+   ```
+
+2. Unzip it into the LearnHarness plugin folder. The ZIP contains
+   `speak-english-openrouter/dist/...`, so unzip it directly into
+   `<LearnHarness data>/plugins/`. On Linux that is usually
+   `~/.config/LearnHarness/data/plugins/`; the LearnHarness plugins/settings
+   page shows the data folder it is using. The layout after unzipping:
+
+   ```
+   <data>/plugins/speak-english-openrouter/dist/manifest.json
+   <data>/plugins/speak-english-openrouter/dist/main.js
+   <data>/plugins/speak-english-openrouter/dist/backend.cjs
+   <data>/plugins/speak-english-openrouter/dist/styles.css
+   ```
+
+3. In LearnHarness, refresh the plugins list, enable the plugin's entry and
+   restart the app once so the sidebar entry and the page title appear.
+
+### From source
+
+```sh
+npm ci
+npm run build
+node scripts/install.mjs ~/.config/LearnHarness/data
+# or, passing the same path through npm:
+npm run install:local -- ~/.config/LearnHarness/data
+```
+
+`install.mjs` reads the id from `manifest.json` and copies `dist/` to
+`plugins/speak-english-openrouter/dist`; it never touches a `data/` folder.
+
+## First run: three settings
+
+Open the plugin's settings page:
+
+1. **OpenRouter API key.** Paste it and press Save. The key is stored only in the
+   plugin's own data folder (`data/secrets.json`, owner-only `0600`), never in
+   the browser's `localStorage`, and it is only read by the plugin backend.
+2. **Speech synthesis (TTS).** Wait for the public model catalog to load (46 TTS
+   models at the time of writing), pick a model that can return `mp3` or `wav`,
+   then pick one of that model's own voices. Models that only return headerless
+   `pcm` are shown but cannot be saved as the active model. A model that does
+   not publish a voice list asks you to type the voice ID from the provider's
+   documentation. The **question voice** is optional and defaults to the same
+   voice.
+3. **Transcription (STT).** Pick one of the public transcription models. Most
+   support English and a wide set of other languages.
+
+Then:
+
+- **Check key** validates the key with `GET /key` (free).
+- **Generate test audio** synthesizes a short sentence with the chosen model and
+  voice (paid) and plays it.
+- **Test microphone and transcription** records about 4 seconds, transcribes it
+  and shows the same word comparison used in practice (paid).
+
+Screens are in Chinese by default; the settings page can switch the interface to
+English. Changing the interface language updates the page immediately, while the
+sidebar entry and the page title update after restarting LearnHarness.
+
+## Using it
+
+1. **New passage**: write one to four sentences in your own language, choose
+   formal or casual, press Translate.
+2. **Confirm** the translations (edit any sentence, switch between the
+   "sentences" and "brief/elaborate" versions), then **Confirm and synthesize
+   audio**. Reference audio for each sentence is generated with the chosen TTS
+   model and voice.
+3. **Passage screen**: play each sentence, listen once, shadow it, record
+   yourself. Recordings are transcribed and compared word by word.
+4. **Recall**: see the sentence in your language and say it. The first
+   successful recall schedules the sentence for the next study day; a miss means
+   "try again tomorrow".
+5. **Daily practice** and **Review** take over from there: listening, shadowing,
+   recall and timed review cards.
+6. **Optional exercises**: questions about the passage, listen-once reading,
+   respond-in-your-own-words, whole-passage readings and speed runs.
+7. **Explanations**: a sentence you keep missing can be explained by the
+   LearnHarness model, optionally simplified or split.
+
+Old audio is **not** re-generated when you change the model or voice: existing
+recordings stay until you ask for new ones. On a passage screen,
+**Re-synthesize all audio with the current settings** regenerates every sentence
+of that passage with the current TTS model and voice (paid); a per-sentence
+action exists too.
+
+## What "scores" mean here (and what they do not)
+
+OpenRouter does not provide Azure-style pronunciation assessment: no phoneme
+accuracy, no fluency/prosody scores, no IPA "sounds like". This plugin never
+invents them. Instead:
+
+- Your recording is transcribed by the STT model.
+- The transcript is compared with the reference sentence word by word:
+  **same**, **heard as another word**, **not in the transcript**, plus words the
+  transcript added.
+- The UI shows a **transcript word match** percentage and **WER** (word error
+  rate). Both describe the *transcript*, not your pronunciation.
+- The plugin says explicitly: a transcript difference can be a recognition
+  error, and a perfect transcript does not prove correct pronunciation. Use it
+  to find words worth repeating, not as a phonetic score.
+- Attempts made before a speech-provider change keep their old scores as
+  historical data, but those scores are not mixed into the new average and are
+  not shown as pronunciation feedback for new attempts.
+
+Comparison rules: Unicode NFKC, lower case, apostrophes removed (`I'll` = `ill`),
+punctuation and symbols ignored, whitespace collapsed. Numbers and abbreviations
+are literal (`3` ≠ `three`; `Mr.` = `mr`). Languages written without spaces
+(Chinese, Cantonese, Japanese, Thai, …) are compared letter by letter instead of
+with English word tokenisation. A hyphenated compound such as `well-known` is one
+word; if the transcript writes it as two words, it shows as a difference. These
+limits are documented in the code and are visible in the UI wording.
+
+## Languages
+
+The default profile is **Russian → English (US)**. Either side can be changed to
+any of 33 languages in the settings; the plugin swaps the two if you pick the
+language the other side already has, and the reading-speed default follows the
+native language. The original Chinese → English prompt pair and its checks are
+kept, so imported passages in that pair behave as before. Existing passages keep
+the language pair they were created with, even after the settings change.
+
+## Data, privacy and migration
+
+- Everything lives in `<data>/plugins/speak-english-openrouter/data/`:
+  `store.json` (passages, sentences, attempts, settings), `secrets.json` (the
+  OpenRouter key, `0600`), `audio/` (synthesized sentence and question audio),
+  `readings/` (whole-passage recordings) and `catalog.json` (the 24-hour model
+  catalog cache).
+- Each stored sentence audio record keeps the synthesis model, voice and mime
+  type it was made with, so a model change never silently re-bills old audio.
+- Browser storage: the plugin does not keep audio or the key in
+  `localStorage`/`sessionStorage`; a key typed in settings is sent to the
+  plugin backend and is never rendered back into the page.
+- Sent to OpenRouter: the sentence text and chosen voice for synthesis; the
+  recording for transcription. Text translation/explanations go through your
+  LearnHarness model configuration, not OpenRouter.
+- No telemetry; no other network calls.
+
+### Importing practice data from an earlier installation
+
+Passages, FSRS state, attempts and cached audio from an earlier installation of
+this plugin (the version that used Azure and ElevenLabs) can be imported:
+
+```sh
+node scripts/import-old-data.mjs \
+  ~/.config/LearnHarness/data/plugins/speak-english/data \
+  ~/.config/LearnHarness/data/plugins/speak-english-openrouter/data
+```
+
+The script backs up an existing target `store.json` first, copies `audio/` and
+`readings/`, and never copies secrets. On first open the plugin upgrades the
+store: it removes the obsolete Azure region and ElevenLabs voice settings, keeps
+all passages/sentences/attempts, and keeps historical Azure scores only as
+history. It does not synthesize any new audio during the import; use the
+per-passage "re-synthesize" action when you want OpenRouter audio. Add
+`--dry-run` to see what would happen without writing anything.
+
+## Development
+
+```sh
+npm ci
+npm test          # 219 tests, node:test, no network and no paid calls
+npm run check     # syntax check of every source, test and script file
+npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
+npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
+```
+
+The package script is manifest-driven: the ZIP contains `<id>/dist/...` and
+unzipping it into `<data>/plugins/` installs the plugin.
+
+Manual/dev tools (they use the real OpenRouter API and cost credit; they read
+`OPENROUTER_API_KEY`, and optionally `TTS_MODEL`, `TTS_VOICE`, `STT_MODEL` from
+the environment):
+
+- `node scripts/live-check.mjs [out.mp3] [recording.wav]` — validates the key,
+  loads the public catalogs, checks that a wrong key is refused, synthesizes one
+  sentence, and optionally transcribes a recording.
+- `node scripts/language-check.mjs <out-dir> [locale ...]` — synthesizes one
+  sentence per language with the chosen voice and transcribes it back, printing
+  a transcript word match (a rough check that a voice speaks that language).
+- `node scripts/import-old-data.mjs ...` — see above.
+
+Source layout: `src/frontend/` (views and UI, bundled to `dist/main.js`),
+`src/backend/` (operations, storage, scheduling, prompts; `src/backend/speech/`
+holds the OpenRouter client, catalogs, TTS, STT and the word comparison),
+`tests/` (node:test; fixtures in `tests/fixtures/`).
+
+## Limitations
+
+- No pronunciation, phoneme, fluency or prosody measurement — by design (see
+  above). Transcript comparison cannot replace it.
+- TTS/STT quality, language coverage, available voices and supported formats
+  depend on the OpenRouter model you pick. Prompt-driven TTS models may need a
+  voice identifier from the provider's docs and may not publish a voice list.
+- Headerless-PCM-only TTS models cannot be stored or played back by the plugin
+  and are rejected with a clear message.
+- The catalog is cached for 24 hours; use Refresh to see new models.
+- The model pricing units differ per provider and are not turned into cost
+  estimates by the plugin. Check OpenRouter for current prices.
+- The optional lesson hand-off still uses two host mechanisms that LearnHarness
+  does not document as stable.
+- Windows paths in the examples above assume a POSIX shell; the scripts are
+  plain Node and work cross-platform.
+
+## Credits and licence
+
+See [`CREDITS.md`](./CREDITS.md) for the project's origins and third-party
+notices. This plugin is distributed under **AGPL-3.0-only** (see
+[`LICENSE`](./LICENSE)); the FSRS-6 scheduler is MIT-licensed and distributed
+with [`FSRS-LICENSE.txt`](./FSRS-LICENSE.txt).

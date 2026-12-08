@@ -1,0 +1,220 @@
+# Speak English — OpenRouter Edition: implementation notes
+
+This edition of the Speak English plugin uses a single OpenRouter API key for
+all speech instead of separate Azure Speech and ElevenLabs keys. Text operations
+keep using the LearnHarness model configuration (cheap slot or a plugin
+override); no LearnHarness credentials are read, copied or re-entered.
+
+This file records what was verified, the decisions taken and what remains
+unverified. API claims below were checked against the live OpenRouter
+documentation and public catalogs on 2026-12-08 (date of the working session).
+
+## Baseline and provenance
+
+This edition started from version 0.2.0 of the original Speak English plugin.
+Its learning method, screens, data model and approved prompt wording are kept;
+the speech layer, settings, storage upgrades, tests and documentation were
+rewritten here. See [`CREDITS.md`](./CREDITS.md) for attribution and licences.
+
+- Plugin manifest: `apiVersion: 1`, `minAppVersion: 0.7.0`.
+- Runtime: no npm dependencies; esbuild is the only dev dependency. Kept.
+- Baseline: `npm ci`, `npm test` (203 tests), `npm run check` and
+  `npm run build` all passed before this edition's changes.
+- Plugin id `speak-english-openrouter` and its own data directory, so an
+  installed `speak-english` plugin and its `data/` are never touched.
+
+## Verified LearnHarness facts
+
+(target: installed LearnHarness 0.7.0)
+
+- Plugin layout: `<learning data>/plugins/<plugin-id>/dist/{manifest.json,main.js,backend.cjs,styles.css}`;
+  writable data is the sibling `<plugin-id>/data/`, reached through
+  `ctx.dataDirectory`. `ctx.handle(name, fn)` registers backend operations,
+  `ctx.call(name, input)` invokes them from the frontend.
+- Manifest fields used: `apiVersion`, `id`, `name`, `version`,
+  `minAppVersion`, `description`, `main`, `backend`, `styles`.
+- Frontend API kept: `ctx.registerView`, `ctx.registerAction`,
+  `ctx.placeAction`, `ctx.registerSettings`, `ctx.call`, `ctx.ui.mountButton`,
+  `ctx.ui.mountSettingsRows`, `ctx.ui.mountModelPicker`, `ctx.app.openView`,
+  `ctx.app.openSettings`, `ctx.cleanup`, `ctx.signal`.
+- Backend model access: `ctx.inference.catalog()` and
+  `ctx.inference.complete({model, purpose, context, options, signal})`.
+  Text translation/explanation/questions are unchanged.
+- Lesson hand-off still uses the two documented-as-unstable host mechanisms
+  (`POST /api/chats` + a `sessionStorage` opening prompt). This dependency is
+  unchanged, remains optional, and is documented as fragile.
+- Plugin settings are rendered by the plugin itself inside
+  `ctx.registerSettings`; the host offers row/widget primitives. No host
+  secrets API exists, so the OpenRouter key stays in the plugin's own
+  `data/secrets.json` written with mode 0600 through `atomicWrite`.
+
+## Verified OpenRouter facts (2026-12-08)
+
+Base URL `https://openrouter.ai/api/v1`; auth `Authorization: Bearer <key>`.
+The key is only used in the backend; it is never put in a URL, log or error.
+
+### Speech synthesis
+
+- `POST /audio/speech`, JSON body:
+  `{ model, input, voice, response_format: "mp3" | "wav" | "pcm", speed?, ... }`.
+  Default response is raw audio bytes; a non-200 response is a JSON error body.
+  `X-Generation-Id` identifies a generation. No per-request price is returned.
+- Voice identifiers are model-specific. `GET /audio/speech/models` (public, no
+  key needed) lists models with
+  `output_modalities[].type = "speech"` and
+  `output_modalities[].supported_parameters = { voice: {type:"enum",values:[...]}
+  | {type:"unknown"} | absent, response_format:{type:"enum",values:[...]},
+  speed:{type:"range",min,max}, instructions, ... }`.
+  `GET /audio/speech/models/{author}/{slug}` returns one model.
+- Formats observed in the catalog: most models support `mp3`; six support only
+  `pcm`/`wav` (Gemini TTS family). `pcm` is headerless, so this edition requires
+  `mp3` or `wav` from the selected model and reports unsupported formats.
+- The request has no language field: the model infers the language from the
+  text/voice. Language codes from the plugin are not sent to TTS.
+
+### Transcription
+
+- `POST /audio/transcriptions`, JSON body:
+  `{ model, input_audio: { data: <base64>, format: "wav" }, language?: "en", response_format?: "json" | "verbose_json" }`.
+  Empty/whitespace `text` is treated as "no speech", not as a success.
+  Responses: `{ text, usage: { seconds, total_tokens, input_tokens,
+  output_tokens, cost } }` (usage fields can be absent).
+  Provider timeout is documented as 60 s; the plugin keeps its 30 s client
+  timeout and 30 s recording limit for sentence takes.
+- `GET /audio/transcriptions/models` (public) lists STT models with
+  `response_format`, `timestamp_granularities`, `diarize`, `keyterms`.
+- The reference sentence is never sent as `prompt` (that would bias recognition
+  towards the reference and inflate the match).
+
+### Connection test
+
+- `GET /key` with the bearer key returns key metadata; without/with a bad key
+  it returns 401. This is the documented place to validate the key, so
+  "Test connection" checks the key, while separate actions test synthesis and
+  transcription (a valid key does not prove a model or voice works).
+
+## Design decisions
+
+1. **Honest feedback model.** Azure pronunciation assessment (phoneme accuracy,
+   fluency, prosody, IPA "sounds like") is not available through OpenRouter.
+   This edition does not fabricate scores. Instead a recording is transcribed by the
+   chosen STT model and compared with the reference sentence word by word; the
+   learner still makes the Said it / Missed it verdict and FSRS scheduling is
+   untouched.
+2. **Comparison module.** Deterministic word alignment (Levenshtein with
+   backtracking) in `src/backend/speech/compare.cjs`. Statuses per reference
+   word: `same`, `replaced` ("heard differently"), `missing` ("not in the
+   transcript"), plus `extra` words that appear only in the transcript.
+   WER = (subs + dels + ins) / reference words, may exceed 100%, and is labelled
+   as a transcript match metric, not a pronunciation score. When the reference
+   is empty the metric is absent.
+3. **Normalisation rules** (documented in code and README): Unicode NFKC,
+   lower-case, apostrophes removed (`I'll` == `ill`), punctuation/symbols
+   stripped, whitespace collapsed. Numbers and abbreviations are compared
+   literally: `3` does not equal `three`, `Mr.` == `mr`. A hyphen inside a word
+   is stripped with the rest of the punctuation, so `well-known` is compared as
+   one word (`wellknown`) and a transcript that splits it into two words shows a
+   difference. These limits are documented. Spaced languages (English, Russian,
+   …) are tokenised on whitespace; languages written without spaces (Chinese,
+   Cantonese, Japanese, Thai) are tokenised per letter/number character instead
+   of applying English word tokenisation.
+4. **Result types.** Old attempts keep their Azure `scores` as historical data
+   and are excluded from new metrics. New attempts store
+   `attempt.comparison` and `attempt.problems` (words heard differently or
+   missing). The UI never presents the transcript match as pronunciation.
+5. **Audio storage.** Existing `<sentence-id>.mp3` files keep working. New
+   audio records store `mime`; `.mp3` and `.wav` are supported, chosen from the
+   model's published `response_format` list (mp3 preferred). `pcm` is refused.
+   The cache key is the sentence id plus the recorded synthesis parameters
+   (model, voice) kept in `sentence.audio`; changing the model in settings does
+   not re-bill existing audio, and re-synthesis stays an explicit per-sentence
+   or per-passage action.
+6. **Settings.** Required speech fields become: OpenRouter API key (secret),
+   TTS model, reference voice, question voice (defaults to the reference voice),
+   STT model. Everything else (interface language, language pair,
+   review limit/retention, limits, model override) is kept. New profile default
+   pair is Russian → English (US), as required; existing passages keep their
+   recorded pair.
+7. **Catalog.** Public catalogs are fetched on demand, cached in memory and in
+   `data/catalog.json` for 24 h; an explicit Refresh bypasses the cache.
+   TTS/STT/text model lists are never mixed. Voices come from the selected TTS
+   model's `supported_parameters.voice`; a model with an unpublished voice list
+   shows a free-form voice field instead. No model or price is hard-coded.
+8. **Data migration.** This edition has its own id and data directory. A
+   separate script (`scripts/import-old-data.mjs`) imports a
+   `speak-english/data/` copy (passages, attempts, FSRS state, audio files) from
+   an earlier installation after a backup, never copying secrets and resetting
+   speech model settings. In-place replacement of the original id is not done by
+   default.
+9. **Old Azure fields** (`settings.azureRegion`, secret names) are dropped from
+   new data; the store loader merges defaults and a version 2→3 upgrade strips
+   the obsolete fields after keeping a backup of the store.
+
+## Verification results (release 0.3.0)
+
+Verified in this working session, on the build that is in `release/`:
+
+- `npm ci` (with a workspace-local npm cache), `npm test`, `npm run check`,
+  `npm run build` and `npm run package` all pass. Test count: **219 passing**
+  (`node:test`, no network, no paid calls). `npm test` also covers: OpenRouter
+  request shapes and error mapping, catalog fetching/caching/failure fallback,
+  word comparison, WAV validation, settings validation, store v1→v3 and v2→v3
+  upgrades with backups, secrets file permissions, audio file naming by mime,
+  and every backend operation through a fake host context and fake fetch.
+- `release/speak-english-openrouter-0.3.0.zip` contains only
+  `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
+  the `.sha256` verifies (`7cffa724…6f9bccce` for this build). The package script
+  is manifest-driven and uses `zip -X`.
+- **LearnHarness 0.7.0 standalone smoke test** (the installed 0.7.0 app, not the
+  0.8.0 checkout): installed the built `dist/` with `scripts/install.mjs` into a
+  throwaway `LH_DATA_DIR` (the real user data directory was never touched),
+  started the server on a spare port, refreshed/enabled the plugin, and checked:
+  - plugin is discovered and enabled with `apiVersion 1`, `minAppVersion 0.7.0`;
+  - `get-state` returns the new-profile defaults (Russian → English (US),
+    languages unconfirmed, all speech fields empty, `secrets.openRouterKey:
+    false`, `lessonAvailable: true` on 0.7.0);
+  - `get-speech-catalog` fetched the public OpenRouter catalogs with no key:
+    **46 TTS and 36 STT models**, with per-model formats/voices and 24 h caching
+    (`cached: false` then `true`);
+  - without a key, `test-connection` (and synthesis/transcription) fail with the
+    clear Chinese message instead of a network error;
+  - a bad key typed in the UI produced the invalid-key message through
+    `GET /key` (401 mapped to `invalid-key`);
+  - in headless Chrome via CDP the practice view rendered (Chinese UI, Russian →
+    English default, the missing-model notices and the settings link), the settings
+    page rendered (key row, live catalog counts 46/36, TTS/STT selects), clicking
+    the confirm button confirmed the language pair, and selecting a TTS model saved the model
+    and auto-selected one of its published voices; selecting an STT model saved
+    it; `localStorage` and `sessionStorage` stayed empty (no key, no audio);
+  - plugin assets were served by the host (`/api/plugins/<id>/assets/main.js`
+    and `styles.css`, 200).
+- `scripts/import-old-data.mjs` was tested with a synthetic earlier-version v2
+  data directory: dry-run writes nothing, a real run copies `store.json`,
+  `audio/`, `readings/` and writes `IMPORTED.txt`, and a second run backs up the
+  existing target store before overwriting it.
+- No real OpenRouter key was available and no paid TTS/STT call was made. The
+  paid paths (synthesis request/response, transcription round-trip, voice test,
+  microphone test, real error codes 402/429/timeout) are covered only by the
+  fake-fetch unit/integration tests and by unauthenticated live checks of the
+  key endpoint and public catalogs. They still need a live run with the user's
+  key and explicit permission; `scripts/live-check.mjs` is ready for that.
+- Not verified in this environment: a real microphone recording, browser audio
+  playback, `test-voice`/`test-transcription`/microphone test UI with a valid
+  key, and switching the interface to English in the real app (the i18n unit
+  tests pass and the English tables are complete).
+
+## Deviations from the specification / not implemented
+
+- No pronunciation scoring of any kind (by design, not an omission). The UI
+  says explicitly that phonetic accuracy and prosody are not measured.
+- Cost display: STT `usage.cost` is stored with the attempt when the provider
+  returns it; TTS requests do not return a cost, so no cost is shown for
+  listening. Pricing is not hard-coded in the UI.
+- P1 items (audio-multimodal comment model) are not implemented; the design
+  leaves room for it without changing the data model.
+- Live paid OpenRouter calls were not run: no key was supplied and no explicit
+  permission for paid calls was given. The free checks (public catalogs, key
+  validation with a bad key) were run. No real key is committed, logged or
+  included in the package.
+- Catalog model counts (46 TTS / 36 STT) are what the public API returned on the
+  session date; they are not hard-coded anywhere in the plugin.

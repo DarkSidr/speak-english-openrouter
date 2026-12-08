@@ -1,0 +1,112 @@
+{
+  "data": [
+    {
+      "id": "openai/gpt-4o-mini-tts",
+      "name": "OpenAI: GPT-4o mini TTS",
+      "description": "A fast, inexpensive text-to-speech model with a small voice list.",
+      "output_modalities": [
+        {
+          "type": "speech",
+          "supported_parameters": {
+            "voice": {
+              "type": "enum",
+              "values": [
+                "alloy",
+                "verse"
+              ]
+            },
+            "response_format": {
+              "type": "enum",
+              "values": [
+                "mp3",
+                "pcm",
+                "wav"
+              ]
+            },
+            "speed": {
+              "type": "range",
+              "min": 0.25,
+              "max": 4
+            },
+            "instructions": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "google/gemini-2.5-flash-tts",
+      "name": "Google: Gemini 2.5 Flash TTS",
+      "description": "Multi-speaker text-to-speech that returns PCM or WAV.",
+      "output_modalities": [
+        {
+          "type": "speech",
+          "supported_parameters": {
+            "voice": {
+              "type": "enum",
+              "values": [
+                "Zephyr",
+                "Puck"
+              ]
+            },
+            "response_format": {
+              "type": "enum",
+              "values": [
+                "pcm",
+                "wav"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "qwen/qwen-audio-3.1-tts-next",
+      "name": "Qwen: Qwen-Audio-3.1-TTS Next",
+      "description": "Prompt-driven text-to-speech: describe the speaker in the input text.",
+      "output_modalities": [
+        {
+          "type": "speech",
+          "supported_parameters": {
+            "voice": {
+              "type": "unknown"
+            },
+            "response_format": {
+              "type": "enum",
+              "values": [
+                "mp3",
+                "pcm",
+                "wav"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "example/pcm-only-tts",
+      "name": "Example: PCM-only TTS",
+      "description": "Returns headerless PCM only.",
+      "output_modalities": [
+        {
+          "type": "speech",
+          "supported_parameters": {
+            "voice": {
+              "type": "enum",
+              "values": [
+                "v"
+              ]
+            },
+            "response_format": {
+              "type": "enum",
+              "values": [
+                "pcm"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "data": [
+    { "id": "openai/gpt-4o-mini-tts", "pricing": { "prompt": "0.0000006", "completion": "0" }, "supported_voices": null },
+    { "id": "google/gemini-2.5-flash-tts", "pricing": { "prompt": "0.0000005", "completion": "0" }, "supported_voices": null },
+    { "id": "qwen/qwen-audio-3.1-tts-next", "pricing": { "prompt": "0.00000093", "completion": "0.00000187" }, "supported_voices": null }
+  ]
+}

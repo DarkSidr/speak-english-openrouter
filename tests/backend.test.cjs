@@ -1,0 +1,349 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createBackend } = require('../src/backend/backend.cjs');
+const { translationSystemPrompt } = require('../src/backend/translate-prompts.cjs');
+const { fixtureBytes, fixtureJson, fakeFetchRoutes, makeWav } = require('./helpers.cjs');
+
+const KEY = 'sk-or-v1-test-key-0123456789';
+const TTS_MODEL = 'openai/gpt-4o-mini-tts';
+const WAV_MODEL = 'google/gemini-2.5-flash-tts';
+const PCM_MODEL = 'example/pcm-only-tts';
+const STT_MODEL = 'openai/whisper-1';
+const MP3 = fixtureBytes('audio', 'sell-him.mp3');
+const WAV = makeWav({ seconds: 1.5 });
+const attemptId = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const wavBase64 = Buffer.from(fixtureBytes('audio', 'tell-him-16k.wav')).toString('base64');
+
+const CHINESE = '这事挺难，但我做成了。我明天全都告诉他。';
+const translationReply = JSON.stringify({ sentences: [
+  { zh: '这事挺难，但我做成了。', en: "I can't believe I pulled it off.", key: 'pulled it off' },
+  { zh: '我明天全都告诉他。', en: "I'll tell him about it.", key: 'tell him about it' },
+] });
+const ENGLISH = '今天天气很好，我们去公园散步吧。';
+const JAPANESE = '天気がいいので、公園を散歩しましょう。';
+const japaneseReply = JSON.stringify({ sentences: [{ native: ENGLISH, target: JAPANESE, key: '散歩しましょう' }] });
+
+const catalogRoutes = () => ([
+  ['/audio/speech/models', { body: fixtureJson('openrouter', 'speech-models.json'), contentType: 'application/json' }],
+  ['/models?output_modalities=speech', { body: fixtureJson('openrouter', 'models-speech.json'), contentType: 'application/json' }],
+  ['/audio/transcriptions/models', { body: fixtureJson('openrouter', 'transcription-models.json'), contentType: 'application/json' }],
+  ['/models?output_modalities=transcription', { body: fixtureJson('openrouter', 'models-transcription.json'), contentType: 'application/json' }],
+  ['/key', { body: fixtureJson('openrouter', 'key.json'), contentType: 'application/json' }],
+]);
+
+/**
+ * A host context that keeps the registered handlers, with a canned model and a
+ * canned OpenRouter network. `synthesis` and `transcription` override the two
+ * paid answers; everything else answers from the recorded fixtures.
+ */
+function harness(t, { synthesis, transcription, store, reply = translationReply } = {}) {
+  const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'speak-english-backend-'));
+  t.after(() => fs.rmSync(dataDirectory, { recursive: true, force: true }));
+  if (store) fs.writeFileSync(path.join(dataDirectory, 'store.json'), JSON.stringify(store));
+  const handlers = new Map();
+  const asked = [];
+  const routes = [
+    ...catalogRoutes(),
+    ['/audio/speech', synthesis ?? (() => new Response(MP3, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } }))],
+    ['/audio/transcriptions', transcription ?? (() => Response.json({ text: 'hello', usage: { seconds: 1 } }))],
+  ];
+  const { fetchImpl, calls } = fakeFetchRoutes(routes);
+  const model = { provider: 'fixture', id: 'cheap-model' };
+  const ctx = {
+    dataDirectory,
+    signal: new AbortController().signal,
+    handle: (name, handler) => handlers.set(name, handler),
+    inference: {
+      catalog: async () => ({ models: [model], slots: { cheap: { model } } }),
+      complete: async request => { asked.push(request); return { stopReason: 'stop', content: [{ type: 'text', text: reply }] }; },
+    },
+  };
+  const start = () => { handlers.clear(); createBackend(ctx, { fetchImpl }); };
+  start();
+  return {
+    dataDirectory,
+    requests: calls,
+    asked,
+    restart: start,
+    call: (name, input) => handlers.get(name)(input),
+  };
+}
+
+/** The stored state as written to disk, including fields the client view leaves out (the attempt log). */
+const storedState = backend => JSON.parse(fs.readFileSync(path.join(backend.dataDirectory, 'store.json'), 'utf8'));
+
+/** Saves the OpenRouter settings needed for the paid calls. */
+async function speechSetup(backend, { ttsModel = TTS_MODEL, voice = 'alloy', sttModel = STT_MODEL } = {}) {
+  await backend.call('set-secret', { name: 'openRouterKey', value: KEY });
+  await backend.call('save-settings', { ttsModel, ttsVoice: voice, sttModel });
+}
+
+/** Translates `text` under the current settings and confirms the first version as it came back. */
+async function confirmedPassage(backend, text = CHINESE) {
+  const { nativeLanguage, targetLanguage, versions } = await backend.call('translate', { register: 'formal', text });
+  return backend.call('create-passage', { register: 'formal', version: versions[0].id, nativeLanguage, targetLanguage, source: text, sentences: versions[0].sentences });
+}
+
+const ttsRequests = backend => backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/audio/speech');
+const sttRequests = backend => backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/audio/transcriptions');
+
+test('intake end to end: translate, confirm, synthesize with OpenRouter, play back', async t => {
+  const backend = harness(t);
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  await speechSetup(backend);
+  const { passageId, state } = await confirmedPassage(backend);
+  const [passage] = state.passages;
+  assert.equal(passage.id, passageId);
+  assert.deepEqual([passage.nativeLanguage, passage.targetLanguage, passage.source], ['zh-CN', 'en-US', CHINESE]);
+  assert.deepEqual(passage.sentences.map(sentence => [sentence.target, sentence.audio, sentence.schedule]), [
+    ["I can't believe I pulled it off.", null, null],
+    ["I'll tell him about it.", null, null],
+  ]);
+
+  let latest;
+  for (const sentence of passage.sentences) latest = await backend.call('synthesize-sentence', { sentenceId: sentence.id });
+  const synthesized = latest.passages[0].sentences;
+  assert.ok(synthesized.every(sentence => Math.abs(sentence.audio.seconds - 1.300317) < 0.001 && sentence.audio.modelId === TTS_MODEL));
+  assert.ok(synthesized.every(sentence => sentence.audio.mime === 'audio/mpeg'));
+  assert.equal(ttsRequests(backend).length, 2);
+  const first = ttsRequests(backend)[0];
+  assert.equal(first.init.headers.Authorization, `Bearer ${KEY}`);
+  assert.deepEqual(JSON.parse(first.init.body), { model: TTS_MODEL, input: "I can't believe I pulled it off.", voice: 'alloy', response_format: 'mp3' });
+
+  const audio = await backend.call('sentence-audio', { sentenceId: synthesized[0].id });
+  assert.equal(audio.mime, 'audio/mpeg');
+  assert.deepEqual(new Uint8Array(Buffer.from(audio.base64, 'base64')), MP3);
+
+  await backend.call('synthesize-sentence', { sentenceId: synthesized[0].id });
+  assert.equal(ttsRequests(backend).length, 2, 'existing audio is not synthesized again');
+  await backend.call('synthesize-sentence', { sentenceId: synthesized[0].id, force: true });
+  assert.equal(ttsRequests(backend).length, 3, 'unless asked to');
+});
+
+test('a WAV-only model is asked for WAV and its audio is stored and served as WAV', async t => {
+  const backend = harness(t, { synthesis: () => new Response(WAV, { status: 200, headers: { 'Content-Type': 'audio/wav' } }) });
+  await speechSetup(backend, { ttsModel: WAV_MODEL, voice: 'Zephyr' });
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  const { state } = await confirmedPassage(backend);
+  const sentenceId = state.passages[0].sentences[0].id;
+  const view = await backend.call('synthesize-sentence', { sentenceId });
+  assert.equal(view.passages[0].sentences[0].audio.mime, 'audio/wav');
+  assert.equal(JSON.parse(ttsRequests(backend)[0].init.body).response_format, 'wav');
+  const audio = await backend.call('sentence-audio', { sentenceId });
+  assert.equal(audio.mime, 'audio/wav');
+});
+
+test('a model that can only return headerless PCM is refused before any paid call', async t => {
+  const backend = harness(t);
+  await speechSetup(backend, { ttsModel: PCM_MODEL });
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  const { state } = await confirmedPassage(backend);
+  await assert.rejects(backend.call('synthesize-sentence', { sentenceId: state.passages[0].sentences[0].id }), /PCM/);
+  assert.equal(ttsRequests(backend).length, 0);
+});
+
+test('paid calls say what is missing instead of failing at the network', async t => {
+  const backend = harness(t);
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  const { state } = await confirmedPassage(backend);
+  const sentenceId = state.passages[0].sentences[0].id;
+  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /API 密钥/);
+  await backend.call('set-secret', { name: 'openRouterKey', value: KEY });
+  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /语音模型/);
+  await backend.call('save-settings', { ttsModel: TTS_MODEL, ttsVoice: 'alloy' });
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(1), sentenceId, kind: 'shadow', wavBase64 }), /转写模型/);
+  assert.equal(ttsRequests(backend).length + sttRequests(backend).length, 0);
+});
+
+test('a shadow attempt is transcribed, compared word by word, and kept without pronunciation scores', async t => {
+  const backend = harness(t, {
+    transcription: () => Response.json({ text: "I can't believe I pulled it", usage: { seconds: 2.4, cost: 0.0001 } }),
+  });
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  await speechSetup(backend);
+  const { state } = await confirmedPassage(backend);
+  const sentence = state.passages[0].sentences[0];
+  const result = await backend.call('score-attempt', { attemptId: attemptId(1), sentenceId: sentence.id, kind: 'shadow', wavBase64 });
+
+  assert.equal(sttRequests(backend).length, 1);
+  const body = JSON.parse(sttRequests(backend)[0].init.body);
+  assert.equal(body.model, STT_MODEL);
+  assert.equal(body.language, 'en');
+  assert.equal(body.input_audio.format, 'wav');
+  assert.equal(Object.hasOwn(body, 'prompt'), false, 'the reference is never sent as a prompt');
+
+  const comparison = result.comparison;
+  assert.equal(comparison.kind, 'transcript-comparison');
+  assert.equal(comparison.recognizedText, "I can't believe I pulled it");
+  assert.equal(comparison.counts.same, 6);
+  assert.equal(comparison.counts.missing, 1);
+  assert.equal(comparison.wer, 1 / 7);
+  assert.equal(comparison.usage.cost, 0.0001);
+
+  const stored = storedState(backend);
+  const attempt = stored.attempts[0];
+  assert.equal(attempt.id, attemptId(1));
+  assert.equal(attempt.scores, null, 'no Azure-style scores are invented');
+  assert.equal(attempt.comparison.recognizedText, "I can't believe I pulled it");
+  assert.deepEqual(attempt.problems, [{ word: 'off.', status: 'missing', heard: null }]);
+  assert.deepEqual((await backend.call('get-state')).shadowAverage, { count: 1, matchRate: 85.7 });
+});
+
+test('old Azure scores stay historical and are not mixed into the transcript match average', async t => {
+  const historical = {
+    version: 2, revision: 4,
+    settings: { language: 'en', retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, azureRegion: 'swedencentral', ttsModel: 'eleven_v4', ttsVoice: 'cgSgspJ2msm6clMCkdW9', questionVoice: 'cjVigY5qzO86Huf0OWal' },
+    passages: {},
+    sentences: {},
+    attempts: [{ id: attemptId(9), sentenceId: attemptId(8), kind: 'shadow', at: 1, said: null, timedOut: false, responseMs: null, speakMs: null, scores: { overall: 91, accuracy: 90, fluency: 92, completeness: 100, prosody: 88 }, problems: [] }],
+  };
+  const backend = harness(t, { store: historical });
+  const state = await backend.call('get-state');
+  assert.equal(state.shadowAverage, null, 'Azure scores are not turned into a transcript match percentage');
+  assert.deepEqual(storedState(backend).attempts[0].scores, { overall: 91, accuracy: 90, fluency: 92, completeness: 100, prosody: 88 });
+  assert.ok(fs.existsSync(path.join(backend.dataDirectory, 'store.v2.json')), 'the version 2 file is kept as a backup');
+});
+
+test('a version 2 store is upgraded: obsolete Azure and ElevenLabs settings are cleared, practice data stays', async t => {
+  const historical = {
+    version: 2, revision: 2,
+    settings: { language: 'en', retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, azureRegion: 'swedencentral', ttsModel: 'eleven_v4', ttsVoice: 'voice-old', questionVoice: 'voice-old' },
+    passages: { [attemptId(8)]: { id: attemptId(8), source: 'x', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', register: 'formal', sentenceIds: [], createdAt: 1 } },
+    sentences: {},
+    attempts: [],
+  };
+  const backend = harness(t, { store: historical });
+  const state = await backend.call('get-state');
+  assert.equal(state.settings.azureRegion, undefined);
+  assert.equal(state.settings.ttsModel, '');
+  assert.equal(state.settings.ttsVoice, '');
+  assert.equal(state.settings.questionVoice, '');
+  assert.equal(state.settings.sttModel, '');
+  assert.equal(state.settings.language, 'en');
+  assert.equal(state.settings.retention, 0.9);
+  assert.equal(state.passages.length, 1);
+  assert.equal(state.version, undefined, 'the store version is not part of the client view');
+  await backend.call('save-settings', { retention: 0.91 });
+  assert.equal(storedState(backend).version, 3, 'the upgraded store is written on the next change');
+});
+
+test('new profiles start with Russian to English (US) and no speech model chosen', async t => {
+  const backend = harness(t);
+  const state = await backend.call('get-state');
+  assert.deepEqual([state.settings.nativeLanguage, state.settings.targetLanguage], ['ru-RU', 'en-US']);
+  assert.deepEqual([state.settings.ttsModel, state.settings.ttsVoice, state.settings.sttModel], ['', '', '']);
+  assert.deepEqual(state.secrets, { openRouterKey: false });
+});
+
+test('translate uses the pair in the settings, names it in the result and rejects the old input name', async t => {
+  const backend = harness(t);
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  const result = await backend.call('translate', { register: 'formal', text: CHINESE });
+  assert.deepEqual([result.nativeLanguage, result.targetLanguage, result.versions.map(version => version.id)], ['zh-CN', 'en-US', ['sentences']]);
+  assert.deepEqual(result.versions[0].sentences[0], { native: '这事挺难，但我做成了。', target: "I can't believe I pulled it off.", keyExpression: 'pulled it off' });
+  assert.equal(backend.asked[0].context.systemPrompt, translationSystemPrompt('formal', 'zh-CN', 'en-US'));
+  await assert.rejects(backend.call('translate', { register: 'formal', chinese: CHINESE }), /请先写下/, 'the old input name is not read');
+});
+
+test('with the settings on another pair, the model is asked for that pair and the passage is saved under it', async t => {
+  const backend = harness(t, { reply: japaneseReply });
+  await backend.call('save-settings', { nativeLanguage: 'en-US', targetLanguage: 'ja-JP' });
+  const result = await backend.call('translate', { register: 'formal', text: ENGLISH });
+  assert.deepEqual(result.versions[0].sentences, [{ native: ENGLISH, target: JAPANESE, keyExpression: '散歩しましょう' }]);
+  assert.equal(backend.asked[0].context.systemPrompt, translationSystemPrompt('formal', 'en-US', 'ja-JP'));
+  assert.equal(backend.asked[0].context.messages[0].content, `English passage:\n\n${ENGLISH}`);
+});
+
+test('the catalog, voices, key check and paid test actions work through the backend', async t => {
+  const backend = harness(t);
+  await speechSetup(backend);
+  const catalog = await backend.call('get-speech-catalog', {});
+  assert.equal(catalog.tts.length, 4);
+  assert.equal(catalog.stt.length, 2);
+  assert.equal(catalog.cached, false);
+  assert.deepEqual(catalog.suggested, { ttsModel: TTS_MODEL, ttsVoice: 'alloy', questionVoice: '', sttModel: 'cohere/transcribe-2-nano' });
+  const cached = await backend.call('get-speech-catalog', {});
+  assert.equal(cached.cached, true);
+  assert.deepEqual(await backend.call('get-tts-voices', { modelId: TTS_MODEL }), { voices: ['alloy', 'verse'], voiceUnknown: false });
+  await assert.rejects(backend.call('get-tts-voices', { modelId: 'not/in-catalog' }), /目录里没有/);
+
+  const connection = await backend.call('test-connection', {});
+  assert.equal(connection.key.label, 'test key');
+  assert.equal(connection.key.limit, 10);
+
+  const voice = await backend.call('test-voice', {});
+  assert.equal(voice.mime, 'audio/mpeg');
+  assert.ok(Math.abs(voice.seconds - 1.300317) < 0.001);
+  assert.equal(ttsRequests(backend).at(-1).init.headers.Authorization, `Bearer ${KEY}`);
+
+  const transcription = await backend.call('test-transcription', { wavBase64, referenceText: "I'll tell him about it." });
+  assert.equal(transcription.comparison.recognizedText, 'hello');
+  assert.equal(transcription.comparison.sttModel, STT_MODEL);
+  assert.equal(storedState(backend).attempts.length, 0, 'a test is not saved as practice');
+});
+
+test('secrets can be set, asked about and cleared, and bad names are refused', async t => {
+  const backend = harness(t);
+  assert.equal((await backend.call('get-state')).secrets.openRouterKey, false);
+  const set = await backend.call('set-secret', { name: 'openRouterKey', value: KEY });
+  assert.deepEqual(set.secrets, { openRouterKey: true });
+  const secretsFile = path.join(backend.dataDirectory, 'secrets.json');
+  const mode = fs.statSync(secretsFile).mode & 0o777;
+  assert.equal(mode, 0o600, 'the key file is owner-only');
+  assert.ok(!fs.readFileSync(secretsFile, 'utf8').includes('test-key-0123456789') === false);
+  await assert.rejects(backend.call('set-secret', { name: 'azureKey', value: 'x' }), /不认识的密钥名称/);
+  await assert.rejects(backend.call('set-secret', { name: 'openRouterKey', value: 'has space' }), /空格/);
+  const cleared = await backend.call('clear-secret', { name: 'openRouterKey' });
+  assert.deepEqual(cleared.secrets, { openRouterKey: false });
+});
+
+test('a transcription with no speech is reported as no-speech and records no attempt', async t => {
+  const backend = harness(t, { transcription: () => Response.json({ text: '  ', usage: { seconds: 1 } }) });
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  await speechSetup(backend);
+  const { state } = await confirmedPassage(backend);
+  const sentenceId = state.passages[0].sentences[0].id;
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(2), sentenceId, kind: 'shadow', wavBase64 }), /没有听到/);
+  assert.equal(storedState(backend).attempts.length, 0);
+});
+
+test('deleting a passage removes its audio files', async t => {
+  const backend = harness(t);
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  await speechSetup(backend);
+  const { passageId, state } = await confirmedPassage(backend);
+  const sentenceId = state.passages[0].sentences[0].id;
+  await backend.call('synthesize-sentence', { sentenceId });
+  const audioFile = path.join(backend.dataDirectory, 'audio', `${sentenceId}.mp3`);
+  assert.ok(fs.existsSync(audioFile));
+  await backend.call('delete-passage', { passageId });
+  assert.equal(fs.existsSync(audioFile), false);
+});
+
+test('the legacy MP3 audio of an imported passage plays without a mime record', async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'speak-english-legacy-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const passageId = attemptId(20);
+  const sentenceId = attemptId(21);
+  fs.mkdirSync(path.join(directory, 'audio'), { recursive: true });
+  fs.writeFileSync(path.join(directory, 'audio', `${sentenceId}.mp3`), MP3);
+  const store = {
+    version: 3, revision: 1,
+    settings: {},
+    passages: { [passageId]: { id: passageId, source: 'x', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', register: 'formal', sentenceIds: [sentenceId], createdAt: 1 } },
+    sentences: { [sentenceId]: { id: sentenceId, passageId, native: 'x', target: 'hello', keyExpression: '', audio: { seconds: 1.3, modelId: 'eleven_v4', voiceId: 'old', createdAt: 1 } } },
+    attempts: [],
+  };
+  fs.writeFileSync(path.join(directory, 'store.json'), JSON.stringify(store));
+  const handlers = new Map();
+  const ctx = { dataDirectory: directory, signal: new AbortController().signal, handle: (name, handler) => handlers.set(name, handler), inference: { catalog: async () => ({ models: [], slots: {} }), complete: async () => ({}) } };
+  createBackend(ctx, {});
+  const audio = await handlers.get('sentence-audio')({ sentenceId });
+  assert.equal(audio.mime, 'audio/mpeg');
+  assert.deepEqual(new Uint8Array(Buffer.from(audio.base64, 'base64')), MP3);
+});

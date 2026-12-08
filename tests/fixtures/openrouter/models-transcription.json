@@ -1,0 +1,6 @@
+{
+  "data": [
+    { "id": "openai/whisper-1", "pricing": { "prompt": "0.0001", "completion": "0" } },
+    { "id": "cohere/transcribe-2-nano", "pricing": { "prompt": "0.00002", "completion": "0" } }
+  ]
+}
