@@ -131,7 +131,8 @@ Then:
 
 - **Check the key** validates the key with `GET /key` (free).
 - **Generate a test phrase** synthesizes a short sentence with the chosen model
-  and voice (paid) and plays it.
+  and voice (paid) and plays it. Paid and destructive actions ask for a second
+  click: the button says "Click again to confirm" for a few seconds.
 - **Test the microphone and transcription** records about 4 seconds, transcribes
   it, shows the recording's peak level and the same word comparison used in
   practice (paid).
