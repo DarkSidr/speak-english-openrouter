@@ -6,6 +6,7 @@ import { createTakeRecorder, takeLimitMs } from './take-recorder.js';
 import { createHandsFree } from './hands-free.js';
 import { renderComparison } from './assessment-view.js';
 import { toBase64 } from './wav.js';
+import { shouldAnalyseAutomatically } from './feedback-policy.js';
 import { t } from './i18n.js';
 
 function averageText(average) {
@@ -197,18 +198,23 @@ export function shadowScreen(app, root, signal, { passageId }) {
     feedbackScope = lifetime(signal);
     aiFeedback.replaceChildren();
     if (app.state.settings.feedbackModel === '' || lastWavBase64 === null) return;
-    // Paid: the learner confirms with a second click.
+    // Paid: either the learner opted into automatic analysis, or they confirm with a second click.
+    if (shouldAnalyseAutomatically(app.state.settings, lastWavBase64)) {
+      void analyzePronunciation(sentence);
+      return;
+    }
     app.ui.confirmButton(aiFeedback, t('分析发音（AI，会产生费用）'), () => void analyzePronunciation(sentence), feedbackScope.signal, { variant: 'ghost' });
   }
 
   async function analyzePronunciation(sentence) {
+    const mine = turn;
     aiFeedback.replaceChildren(el('p', 'se-muted', t('正在分析发音…')));
     try {
       const { feedback } = await app.call('pronunciation-feedback', { sentenceId: sentence.id, wavBase64: lastWavBase64 });
-      if (signal.aborted) return;
+      if (signal.aborted || mine !== turn) return;
       renderAiFeedback(feedback);
     } catch (cause) {
-      if (signal.aborted) return;
+      if (signal.aborted || mine !== turn) return;
       aiFeedback.replaceChildren();
       error.show(cause);
     }

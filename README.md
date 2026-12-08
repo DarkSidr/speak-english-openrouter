@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.5.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.6.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains
@@ -195,6 +195,13 @@ score, and they are labelled that way in the UI. The recording leaves the
 computer for the chosen provider (through OpenRouter); the model is chosen by
 the learner, not hard-coded. The same model can be changed at any time from the
 catalog (which is public and filtered to models that accept audio input).
+
+**Automatic analysis (off by default).** In the same settings section, once an
+analysis model is selected, *Analyse every submitted take automatically (AI,
+costs credit)* removes the per-take click: every scored shadowing take is sent
+to the model right away and the result is shown below the comparison. It is one
+paid request per take; the switch is off until the learner turns it on, and the
+manual double-click button stays available when it is off.
 
 ### Free conversation
 
@@ -334,7 +341,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 253 tests, node:test, no network and no paid calls
+npm test          # 254 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

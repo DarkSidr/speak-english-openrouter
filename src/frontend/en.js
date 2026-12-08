@@ -501,4 +501,7 @@ export const EN = {
 
   '免提已开启：直接说话，停顿约 {seconds} 秒后自动发送；回复播完会自动继续听。': 'Hands-free is on: just speak; after about {seconds} s of silence the take is sent, and listening resumes when the answer finishes.',
   '免提已开启：直接说出这句话，停顿后会自己提交。': 'Hands-free is on: just say the sentence; it is submitted after you pause.',
+
+  '每次提交录音后自动分析（AI，会产生费用）': 'Analyse every submitted take automatically (AI, costs credit)',
+  '开启后，分段跟读每提交一段录音就自动发送一次分析请求，不用再点按钮；每次分析都会产生费用。': 'When this is on, every scored shadowing take is sent to the pronunciation-analysis model automatically, with no button click. Each analysis makes one paid request.',
 };

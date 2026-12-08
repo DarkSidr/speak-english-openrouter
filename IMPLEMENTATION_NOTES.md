@@ -426,3 +426,25 @@ the exercise, even when the learner had done nothing.
   shows `playing -> listening` and no error; with `audioprocess` disabled the
   watchdog still reports the dead microphone; `npm test` is 253 on Node 22 and
   Node 26. Released as v0.4.5.
+
+## 0.4.6: optional automatic pronunciation analysis
+
+The AI pronunciation feedback used to need a double click on every shadowing
+take. The settings section for pronunciation analysis now has an opt-in switch,
+*Analyse every submitted take automatically (AI, costs credit)*:
+
+- New setting `autoFeedback` (default `false`), validated as a boolean; old
+  stores get it through the usual defaults merge.
+- The switch appears only after an audio-input model is selected. Its
+  description states that each analysed take is one paid request, and the
+  manual double-click button remains when the switch is off.
+- `src/frontend/feedback-policy.js` (`shouldAnalyseAutomatically`) decides
+  whether a take may be sent by itself; it requires the setting, a selected
+  model and a non-empty WAV. It is unit-tested so a paid request cannot happen
+  just because a model is selected or because the setting was not saved.
+- Shadowing calls the existing `pronunciation-feedback` operation right after a
+  successful score, shows "Analysing pronunciation…", and guards the result
+  against a sentence change while the request is in flight.
+- Settings UI smoke test: the switch is hidden until a model is picked and the
+  checkbox saves `autoFeedback`; `npm test` is 254 on Node 22 and Node 26;
+  released as v0.4.6.

@@ -194,7 +194,14 @@ function speechSection(env, parent) {
   const feedbackManual = field(t('或手动输入模型 ID'), 'author/model');
   const feedbackManualSave = el('div', 'se-actions');
   const feedbackInfo = el('p', 'se-muted');
-  feedbackSub.append(feedbackTitle, feedbackNote, feedbackSearch.wrap, feedbackField.wrap, feedbackManual.wrap, feedbackManualSave, feedbackInfo);
+  const feedbackAutoLabel = el('label', 'se-radio');
+  const feedbackAutoInput = el('input');
+  feedbackAutoInput.type = 'checkbox';
+  feedbackAutoLabel.append(feedbackAutoInput, t('每次提交录音后自动分析（AI，会产生费用）'));
+  feedbackAutoLabel.hidden = true;
+  const feedbackAutoNote = el('p', 'se-muted', t('开启后，分段跟读每提交一段录音就自动发送一次分析请求，不用再点按钮；每次分析都会产生费用。'));
+  feedbackAutoNote.hidden = true;
+  feedbackSub.append(feedbackTitle, feedbackNote, feedbackSearch.wrap, feedbackField.wrap, feedbackManual.wrap, feedbackManualSave, feedbackInfo, feedbackAutoLabel, feedbackAutoNote);
   root.append(feedbackSub);
 
   const testsTitle = el('h4', 'se-subtitle', t('测试'));
@@ -213,6 +220,7 @@ function speechSection(env, parent) {
     try { env.apply(await env.ctx.call('save-settings', patch)); env.error.clear(); return true; }
     catch (cause) { env.error.show(cause); return false; }
   };
+  feedbackAutoInput.addEventListener('change', () => { void save({ autoFeedback: feedbackAutoInput.checked }); });
   const matchesFilter = (model, filter) => filter === '' || model.id.toLowerCase().includes(filter) || model.name.toLowerCase().includes(filter);
   const modelOptions = kind => {
     if (kind === 'feedback') return (catalog?.feedback ?? []).filter(model => matchesFilter(model, filterFeedback.trim().toLowerCase()));
@@ -363,6 +371,11 @@ function speechSection(env, parent) {
       parts.push(t('模型 ID：{id}', { id: model.id }));
     } else parts.push(t('这个模型不在当前目录里，将按手填的 ID 使用。'));
     feedbackInfo.textContent = parts.join(' ');
+    const hasModel = settings.feedbackModel !== '';
+    feedbackAutoLabel.hidden = !hasModel;
+    feedbackAutoNote.hidden = !hasModel;
+    feedbackAutoInput.disabled = !hasModel;
+    feedbackAutoInput.checked = Boolean(settings.autoFeedback) && hasModel;
   }
 
   function renderCatalog() {

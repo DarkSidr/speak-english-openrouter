@@ -26,6 +26,7 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * vadSensitivity         'low' | 'medium' | 'high' speech detection sensitivity
  * vadMaxMs               longest hands-free take, in milliseconds
  * vadPreRollMs           audio kept from before the detected speech start, in milliseconds
+ * autoFeedback           run the pronunciation analysis automatically after every scored shadowing take
  */
 const defaultSettings = () => ({
   language: 'zh',
@@ -51,6 +52,7 @@ const defaultSettings = () => ({
   vadSensitivity: 'medium',
   vadMaxMs: 120000,
   vadPreRollMs: 300,
+  autoFeedback: false,
 });
 
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -87,6 +89,7 @@ const RULES = {
   vadSensitivity: [value => VAD_SENSITIVITIES.includes(value), mark('灵敏度只能是 low、medium 或 high。')],
   vadMaxMs: [value => wholeInRange(value, 10000, 300000), mark('最长录音应为 10 到 300 秒之间。')],
   vadPreRollMs: [value => wholeInRange(value, 0, 2000), mark('预录缓冲应为 0 到 2000 毫秒的整数。')],
+  autoFeedback: [value => typeof value === 'boolean', mark('设置格式不对。')],
 };
 
 /**
