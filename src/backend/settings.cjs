@@ -14,6 +14,7 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * ttsVoice               voice id published by the selected TTS model
  * questionVoice          voice that asks the questions in the "respond" exercise; empty means the reference voice
  * sttModel               OpenRouter transcription model id
+ * feedbackModel          OpenRouter audio-input model used for the experimental pronunciation feedback; empty means off
  * readingSpeed           what the learner reads per second in their own language (characters or words, by language), for the start limit
  * startAllowanceSeconds  thinking time added to the reading time, for the start limit
  * speakingTimeFactor     speaking limit as a multiple of the reference audio's length
@@ -29,6 +30,7 @@ const defaultSettings = () => ({
   ttsVoice: '',
   questionVoice: '',
   sttModel: '',
+  feedbackModel: '',
   retention: 0.95,
   dailyReviewLimit: 50,
   readingSpeed: DEFAULT_READING_SPEED[LANGUAGES[DEFAULT_NATIVE].readBy],
@@ -54,6 +56,7 @@ const RULES = {
   ttsVoice: [value => isOptional(value, isVoiceValue), mark('声音应为该模型提供的声音 ID。')],
   questionVoice: [value => isOptional(value, isVoiceValue), mark('问句的声音应为该模型提供的声音 ID。')],
   sttModel: [value => isOptional(value, isModelId), mark('转写模型应为 OpenRouter 的模型 ID，例如 author/model。')],
+  feedbackModel: [value => isOptional(value, isModelId), mark('发音分析模型应为 OpenRouter 的模型 ID，例如 author/model。')],
   retention: [value => inRange(value, 0.7, 0.99), mark('目标保持率应在 70% 到 99% 之间。')],
   dailyReviewLimit: [value => wholeInRange(value, 1, 500), mark('每日复习上限应为 1 到 500 的整数。')],
   readingSpeed: [value => inRange(value, 1, 20), mark('读题速度应在 1 到 20 之间。')],

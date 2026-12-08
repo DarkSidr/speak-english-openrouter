@@ -4,6 +4,8 @@
 module.exports = {
   // Tasks given to the model
   '发音提示': 'Pronunciation hint',
+  '发音分析模型应为 OpenRouter 的模型 ID，例如 author/model。': 'The pronunciation-analysis model must be an OpenRouter model id such as author/model.',
+  '还没有选择发音分析模型，请到插件设置里选择。': 'No pronunciation-analysis model is selected. Choose one in the plugin settings.',
   '翻译': 'The translation',
   '讲解': 'The explanation',
   '生成问句': 'Generating questions',

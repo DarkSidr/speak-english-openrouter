@@ -21,7 +21,7 @@ test('a new store starts empty with the agreed defaults', t => {
   assert.deepEqual({ ...state, settings: undefined }, { version: 3, revision: 0, settings: undefined, passages: {}, sentences: {}, attempts: [] });
   assert.deepEqual(state.settings, {
     language: 'zh', nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
-    modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '',
+    modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '', feedbackModel: '',
     retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3,
   });
 });

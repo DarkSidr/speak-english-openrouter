@@ -6,12 +6,14 @@ const { atomicWrite } = require('../atomic-write.cjs');
 const { request, readJson } = require('./openrouter.cjs');
 
 const CACHE_FILE = 'catalog.json';
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const SPEECH_MODELS_PATH = '/audio/speech/models';
 const TRANSCRIPTION_MODELS_PATH = '/audio/transcriptions/models';
 const GENERAL_MODELS_PATH = '/models?output_modalities=speech';
 const GENERAL_TRANSCRIPTION_MODELS_PATH = '/models?output_modalities=transcription';
+// Models that can hear audio, used for the experimental pronunciation feedback.
+const AUDIO_MODELS_PATH = '/models?input_modalities=audio';
 // Formats the plugin can store and play in the browser. `pcm` is headerless.
 const PLAYABLE_FORMATS = Object.freeze(['mp3', 'wav']);
 
@@ -101,6 +103,26 @@ function normalizeSttModel(detail) {
   };
 }
 
+/** One audio-input model as the pronunciation feedback uses it. */
+function normalizeFeedbackModel(model) {
+  return {
+    id: String(model.id),
+    name: String(model.name ?? model.id),
+    description: String(model.description ?? ''),
+    contextLength: Number.isFinite(model.context_length) ? model.context_length : null,
+    pricing: isRecord(model.pricing) ? model.pricing : null,
+  };
+}
+
+/** Only models that can hear audio and answer with text make sense for pronunciation feedback. */
+function isFeedbackCandidate(model) {
+  if (!isRecord(model) || typeof model.id !== 'string') return false;
+  const id = model.id;
+  if (!isModelId(id) || id.endsWith(':batch') || id.startsWith('openrouter/auto') || id.startsWith('typesafe/')) return false;
+  const architecture = isRecord(model.architecture) ? model.architecture : {};
+  return strings(architecture.input_modalities).includes('audio') && strings(architecture.output_modalities).includes('text');
+}
+
 function generalModelsById(body) {
   const data = Array.isArray(body?.data) ? body.data : [];
   return new Map(data.filter(isRecord).map(model => [model.id, model]));
@@ -137,19 +159,27 @@ async function fetchTranscriptionModels({ fetchImpl, signal }) {
 }
 
 /** Fetches both public audio catalogs. No API key is needed for either. */
+/** The models that accept audio input directly, from the public catalog. No key is needed. */
+async function fetchFeedbackModels({ fetchImpl, signal }) {
+  const body = await request({ path: AUDIO_MODELS_PATH, authenticated: false, fetchImpl, signal, read: readJson });
+  const data = Array.isArray(body?.data) ? body.data : [];
+  return data.filter(isFeedbackCandidate).map(normalizeFeedbackModel).sort((a, b) => a.id.localeCompare(b.id));
+}
+
 async function fetchAudioCatalog({ fetchImpl, signal }) {
-  const [tts, stt] = await Promise.all([
+  const [tts, stt, feedback] = await Promise.all([
     fetchSpeechModels({ fetchImpl, signal }),
     fetchTranscriptionModels({ fetchImpl, signal }),
+    fetchFeedbackModels({ fetchImpl, signal }),
   ]);
-  return { version: CACHE_VERSION, fetchedAt: Date.now(), tts, stt };
+  return { version: CACHE_VERSION, fetchedAt: Date.now(), tts, stt, feedback };
 }
 
 function readCache(directory) {
   if (!directory) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(directory, CACHE_FILE), 'utf8'));
-    if (!isRecord(parsed) || parsed.version !== CACHE_VERSION || !Number.isFinite(parsed.fetchedAt) || !Array.isArray(parsed.tts) || !Array.isArray(parsed.stt)) return null;
+    if (!isRecord(parsed) || parsed.version !== CACHE_VERSION || !Number.isFinite(parsed.fetchedAt) || !Array.isArray(parsed.tts) || !Array.isArray(parsed.stt) || !Array.isArray(parsed.feedback)) return null;
     return parsed;
   } catch {
     return null;
@@ -228,6 +258,7 @@ module.exports = {
   fetchAudioCatalog,
   fetchSpeechModels,
   fetchTranscriptionModels,
+  fetchFeedbackModels,
   loadAudioCatalog,
   readCache,
   findTtsModel,

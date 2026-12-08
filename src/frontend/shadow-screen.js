@@ -22,6 +22,8 @@ export function shadowScreen(app, root, signal, { passageId }) {
   let take = null;
   let turn = 0;
   let hintScope = lifetime(signal);
+  let feedbackScope = lifetime(signal);
+  let lastWavBase64 = null;
 
   const header = el('div', 'se-header');
   app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
@@ -35,8 +37,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
   const status = el('p', 'se-status');
   const result = el('div', 'se-result');
   const hint = el('div', 'se-hint');
+  const aiFeedback = el('div', 'se-ai-feedback');
   const after = el('div', 'se-actions');
-  card.append(meaning, spoken, hint, listen, status, result);
+  card.append(meaning, spoken, hint, listen, status, result, aiFeedback);
   root.append(header, card);
   const error = errorLine(root);
   root.append(after, el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。')));
@@ -56,13 +59,15 @@ export function shadowScreen(app, root, signal, { passageId }) {
     status.textContent = t('正在转写和比对…');
     try {
       const { wav } = await blobToWav(blob);
-      const { comparison, state } = await app.call('score-attempt', { attemptId: crypto.randomUUID(), sentenceId: sentence.id, kind: 'shadow', wavBase64: toBase64(wav) });
+      lastWavBase64 = toBase64(wav);
+      const { comparison, state } = await app.call('score-attempt', { attemptId: crypto.randomUUID(), sentenceId: sentence.id, kind: 'shadow', wavBase64: lastWavBase64 });
       if (signal.aborted) return;
       app.setState(state);
       average.textContent = averageText(app.state.shadowAverage);
       if (mine !== turn) return;
       status.textContent = '';
       renderComparison(result, comparison, passage.targetLanguage);
+      renderFeedbackAction(sentence);
     } catch (cause) {
       if (signal.aborted || mine !== turn) return;
       status.textContent = '';
@@ -83,8 +88,58 @@ export function shadowScreen(app, root, signal, { passageId }) {
     ownTakes.stop();
     error.clear();
     result.replaceChildren();
+    feedbackScope.abort();
+    aiFeedback.replaceChildren();
+    lastWavBase64 = null;
     turn += 1;
     return recorder.start(takeLimitMs(sentences[index]));
+  }
+
+  function renderFeedbackAction(sentence) {
+    feedbackScope.abort();
+    feedbackScope = lifetime(signal);
+    aiFeedback.replaceChildren();
+    if (app.state.settings.feedbackModel === '' || lastWavBase64 === null) return;
+    // Paid: the learner confirms with a second click.
+    app.ui.confirmButton(aiFeedback, t('分析发音（AI，会产生费用）'), () => void analyzePronunciation(sentence), feedbackScope.signal, { variant: 'ghost' });
+  }
+
+  async function analyzePronunciation(sentence) {
+    aiFeedback.replaceChildren(el('p', 'se-muted', t('正在分析发音…')));
+    try {
+      const { feedback } = await app.call('pronunciation-feedback', { sentenceId: sentence.id, wavBase64: lastWavBase64 });
+      if (signal.aborted) return;
+      renderAiFeedback(feedback);
+    } catch (cause) {
+      if (signal.aborted) return;
+      aiFeedback.replaceChildren();
+      error.show(cause);
+    }
+  }
+
+  function renderAiFeedback(feedback) {
+    feedbackScope.abort();
+    feedbackScope = lifetime(signal);
+    const box = el('div', 'se-feedback-box');
+    box.append(el('p', 'se-label', t('AI 发音分析（实验，不是校准评分）')));
+    const scores = el('div', 'se-scores');
+    scores.append(
+      el('span', 'se-score', t('准确度 {value}%', { value: feedback.accuracy })),
+      el('span', 'se-score', t('流利度 {value}%', { value: feedback.fluency })),
+      el('span', 'se-score', t('完整度 {value}%', { value: feedback.completeness })),
+    );
+    box.append(scores);
+    if (feedback.summary) box.append(el('p', '', feedback.summary));
+    if (feedback.words.length > 0) {
+      const list = el('ul', 'se-word-list');
+      for (const item of feedback.words) {
+        const detail = [item.heardAs === '' ? '' : t('听成了 {heard}', { heard: item.heardAs }), item.tip].filter(Boolean).join(' — ');
+        list.append(el('li', '', detail === '' ? item.word : `${item.word} · ${detail}`));
+      }
+      box.append(list);
+    }
+    aiFeedback.replaceChildren(box);
+    app.ui.button(aiFeedback, t('重新分析（AI）'), () => void analyzePronunciation(sentences[index]), feedbackScope.signal, { variant: 'ghost' });
   }
 
   function renderHint() {
@@ -132,6 +187,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
     meaning.textContent = sentence.native;
     spoken.replaceChildren();
     appendWithKey(spoken, sentence.target, sentence.keyExpression);
+    feedbackScope.abort();
+    aiFeedback.replaceChildren();
+    lastWavBase64 = null;
     renderHint();
     status.textContent = sentence.audio ? '' : t('这一句还没有语音，可以先回段落页合成。');
     result.replaceChildren();

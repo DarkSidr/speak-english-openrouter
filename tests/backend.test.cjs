@@ -33,6 +33,7 @@ const catalogRoutes = () => ([
   ['/models?output_modalities=speech', { body: fixtureJson('openrouter', 'models-speech.json'), contentType: 'application/json' }],
   ['/audio/transcriptions/models', { body: fixtureJson('openrouter', 'transcription-models.json'), contentType: 'application/json' }],
   ['/models?output_modalities=transcription', { body: fixtureJson('openrouter', 'models-transcription.json'), contentType: 'application/json' }],
+  ['/models?input_modalities=audio', { body: fixtureJson('openrouter', 'models-audio.json'), contentType: 'application/json' }],
   ['/key', { body: fixtureJson('openrouter', 'key.json'), contentType: 'application/json' }],
 ]);
 
@@ -41,7 +42,7 @@ const catalogRoutes = () => ([
  * canned OpenRouter network. `synthesis` and `transcription` override the two
  * paid answers; everything else answers from the recorded fixtures.
  */
-function harness(t, { synthesis, transcription, store, reply = translationReply } = {}) {
+function harness(t, { synthesis, transcription, feedback, store, reply = translationReply } = {}) {
   const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'speak-english-backend-'));
   t.after(() => fs.rmSync(dataDirectory, { recursive: true, force: true }));
   if (store) fs.writeFileSync(path.join(dataDirectory, 'store.json'), JSON.stringify(store));
@@ -51,6 +52,10 @@ function harness(t, { synthesis, transcription, store, reply = translationReply 
     ...catalogRoutes(),
     ['/audio/speech', synthesis ?? (() => new Response(MP3, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } }))],
     ['/audio/transcriptions', transcription ?? (() => Response.json({ text: 'hello', usage: { seconds: 1 } }))],
+    ['/chat/completions', feedback ?? (() => Response.json({
+      choices: [{ message: { content: JSON.stringify({ accuracy: 82, fluency: 74, completeness: 90, summary: 'Clear and steady.', words: [{ word: 'running', heardAs: 'Ryan', issue: 'word', tip: 'Say the two syllables.' }] }) } }],
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+    }))],
   ];
   const { fetchImpl, calls } = fakeFetchRoutes(routes);
   const model = { provider: 'fixture', id: 'cheap-model' };
@@ -353,6 +358,52 @@ test('an unusable hint reply is reported instead of stored', async t => {
   const sentenceId = state.passages[0].sentences[0].id;
   await assert.rejects(backend.call('pronunciation-hint', { sentenceId }), /预期的格式/);
   assert.equal(storedState(backend).sentences[sentenceId].pronunciationHint, undefined);
+});
+
+test('pronunciation feedback uses the chosen audio-input model and returns estimates with word issues', async t => {
+  const backend = harness(t);
+  await speechSetup(backend);
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  const { state } = await backend.call('create-passage', {
+    register: 'formal',
+    version: 'sentences',
+    nativeLanguage: 'zh-CN',
+    targetLanguage: 'en-US',
+    source: CHINESE,
+    sentences: [{ native: '我开会要迟到了。', target: "I'm running late for the meeting.", keyExpression: 'running late' }],
+  });
+  const sentenceId = state.passages[0].sentences[0].id;
+  const result = await backend.call('pronunciation-feedback', { sentenceId, wavBase64 });
+  assert.deepEqual({ accuracy: result.feedback.accuracy, fluency: result.feedback.fluency, completeness: result.feedback.completeness }, { accuracy: 82, fluency: 74, completeness: 90 });
+  assert.equal(result.feedback.summary, 'Clear and steady.');
+  assert.deepEqual(result.feedback.words[0], { word: 'running', heardAs: 'Ryan', issue: 'word', tip: 'Say the two syllables.' });
+  assert.equal(result.feedback.modelId, 'google/gemini-3.8-flash');
+  assert.equal(result.recording.peakPercent > 1, true);
+  const chat = backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions');
+  assert.equal(chat.length, 1);
+  const body = JSON.parse(chat[0].init.body);
+  assert.equal(body.model, 'google/gemini-3.8-flash');
+  assert.match(body.messages[1].content[0].text, /I'm running late for the meeting\./);
+});
+
+test('pronunciation feedback is refused without a model or a key, and a silent take is not sent', async t => {
+  const backend = harness(t);
+  await speechSetup(backend);
+  const { state } = await backend.call('create-passage', {
+    register: 'formal',
+    version: 'sentences',
+    nativeLanguage: 'zh-CN',
+    targetLanguage: 'en-US',
+    source: CHINESE,
+    sentences: [{ native: '我开会要迟到了。', target: "I'm running late for the meeting.", keyExpression: 'running late' }],
+  });
+  const sentenceId = state.passages[0].sentences[0].id;
+  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64 }), /发音分析模型/);
+
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
+  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64: silent }), /录音里几乎没有声音（峰值 0%/);
+  assert.equal(backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions').length, 0, 'a silent take costs nothing');
 });
 
 test('a silent take is reported before a billed transcription request', async t => {

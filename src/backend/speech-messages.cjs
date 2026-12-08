@@ -29,7 +29,7 @@ const MESSAGES = {
 function userFacingError(error) {
   if (!(error instanceof SpeechError)) return error;
   const name = t(SERVICE_NAMES[error.service] ?? error.service);
-  const message = t(MESSAGES[error.code] ?? MESSAGES['service-error'], { name });
+  const message = t(MESSAGES[error.code] ?? MESSAGES['service-error'], { name, ...(error.params ?? {}) });
   return new Error(t('{message}（{detail}）', { message, detail: error.message }), { cause: error });
 }
 

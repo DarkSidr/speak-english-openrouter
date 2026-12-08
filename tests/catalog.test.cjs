@@ -15,6 +15,7 @@ const catalogRoutes = () => ([
   ['/models?output_modalities=speech', { body: fixtureJson('openrouter', 'models-speech.json'), contentType: 'application/json' }],
   ['/audio/transcriptions/models', { body: fixtureJson('openrouter', 'transcription-models.json'), contentType: 'application/json' }],
   ['/models?output_modalities=transcription', { body: fixtureJson('openrouter', 'models-transcription.json'), contentType: 'application/json' }],
+  ['/models?input_modalities=audio', { body: fixtureJson('openrouter', 'models-audio.json'), contentType: 'application/json' }],
 ]);
 const temporary = () => fs.mkdtempSync(path.join(os.tmpdir(), 'spe-catalog-'));
 
@@ -23,6 +24,7 @@ test('the catalog merges model capabilities, voices and pricing from the two pub
   const catalog = await fetchAudioCatalog({ fetchImpl });
   assert.equal(catalog.tts.length, 4);
   assert.equal(catalog.stt.length, 2);
+  assert.equal(catalog.feedback.length, 2, 'only audio-in, text-out models without batch or router variants');
   const openai = catalog.tts.find(model => model.id === 'openai/gpt-4o-mini-tts');
   assert.deepEqual(openai.voices, ['alloy', 'verse']);
   assert.deepEqual(openai.formats, ['mp3', 'pcm', 'wav']);
@@ -39,12 +41,16 @@ test('the catalog merges model capabilities, voices and pricing from the two pub
   assert.deepEqual(whisper.responseFormats, ['json', 'verbose_json']);
   assert.equal(whisper.timestamps, true);
   assert.equal(whisper.pricing.prompt, '0.0001');
+  const geminiAudio = catalog.feedback.find(model => model.id === 'google/gemini-3.8-flash');
+  assert.equal(geminiAudio.contextLength, 1048576);
+  assert.equal(geminiAudio.pricing.audio, '0.000000825');
+  assert.equal(catalog.feedback.find(model => model.id === 'openai/gpt-audio-mini').name, 'OpenAI: GPT Audio Mini');
 });
 
 test('the catalog requests need no key and ask the public endpoints', async () => {
   const { fetchImpl, calls } = fakeFetchRoutes(catalogRoutes());
   await fetchAudioCatalog({ fetchImpl });
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   for (const call of calls) {
     assert.equal(call.init.headers.Authorization, undefined, 'the public catalog is fetched without the key');
     assert.match(call.url, /^https:\/\/openrouter\.ai\/api\/v1\//);
@@ -84,6 +90,7 @@ test('the catalog is cached on disk and served from the cache while it is fresh'
   assert.equal(fetched.cached, false);
   assert.ok(fs.existsSync(path.join(directory, CACHE_FILE)));
   assert.deepEqual(readCache(directory).tts.length, 4);
+  assert.deepEqual(readCache(directory).feedback.length, 2);
 
   const second = fakeFetchRoutes([]);
   const loaded = await loadAudioCatalog({ dataDirectory: directory, fetchImpl: second.fetchImpl, now: 2_000_000 });
@@ -98,7 +105,7 @@ test('a forced refresh bypasses the cache', async () => {
   const refresh = fakeFetchRoutes(catalogRoutes());
   const loaded = await loadAudioCatalog({ dataDirectory: directory, fetchImpl: refresh.fetchImpl, now: 1_000_000, force: true });
   assert.equal(loaded.cached, false);
-  assert.equal(refresh.calls.length, 4);
+  assert.equal(refresh.calls.length, 5);
 });
 
 test('a failed refresh falls back to the last cache and says it is stale', async () => {
@@ -125,5 +132,5 @@ test('a corrupt cache file is ignored and fetched again', async () => {
   const fresh = fakeFetchRoutes(catalogRoutes());
   const loaded = await loadAudioCatalog({ dataDirectory: directory, fetchImpl: fresh.fetchImpl, now: 5 });
   assert.equal(loaded.cached, false);
-  assert.equal(fresh.calls.length, 4);
+  assert.equal(fresh.calls.length, 5);
 });

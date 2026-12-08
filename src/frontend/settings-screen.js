@@ -177,6 +177,17 @@ function speechSection(env, parent) {
   sttSub.append(sttTitle, sttSearch.wrap, sttField.wrap, sttManual.wrap, sttManualSave, sttInfo);
   root.append(sttSub);
 
+  const feedbackSub = el('div', 'se-subsection');
+  const feedbackTitle = el('h4', 'se-subtitle', t('发音分析（AI，实验）'));
+  const feedbackNote = el('p', 'se-muted', t('把录音发给你选的多模态模型，让它估计发音、流利度和完整度并指出问题。这些是模型的估计，不是校准过的评分；每次分析都会产生费用。'));
+  const feedbackField = selectField(t('发音分析模型'));
+  const feedbackSearch = field(t('搜索发音分析模型'), t('按名称或 ID 过滤'));
+  const feedbackManual = field(t('或手动输入模型 ID'), 'author/model');
+  const feedbackManualSave = el('div', 'se-actions');
+  const feedbackInfo = el('p', 'se-muted');
+  feedbackSub.append(feedbackTitle, feedbackNote, feedbackSearch.wrap, feedbackField.wrap, feedbackManual.wrap, feedbackManualSave, feedbackInfo);
+  root.append(feedbackSub);
+
   const testsTitle = el('h4', 'se-subtitle', t('测试'));
   const tests = el('div', 'se-actions');
   const testsResult = el('div', 'se-test-result');
@@ -185,6 +196,7 @@ function speechSection(env, parent) {
   let catalog = null;
   let filterTts = '';
   let filterStt = '';
+  let filterFeedback = '';
   let voices = null;
   let voiceUnknown = false;
 
@@ -192,13 +204,15 @@ function speechSection(env, parent) {
     try { env.apply(await env.ctx.call('save-settings', patch)); env.error.clear(); return true; }
     catch (cause) { env.error.show(cause); return false; }
   };
+  const matchesFilter = (model, filter) => filter === '' || model.id.toLowerCase().includes(filter) || model.name.toLowerCase().includes(filter);
   const modelOptions = kind => {
+    if (kind === 'feedback') return (catalog?.feedback ?? []).filter(model => matchesFilter(model, filterFeedback.trim().toLowerCase()));
     const items = kind === 'tts' ? (catalog?.tts ?? []).filter(model => model.playableFormats?.length > 0) : (catalog?.stt ?? []);
-    const filter = (kind === 'tts' ? filterTts : filterStt).trim().toLowerCase();
-    return items.filter(model => filter === '' || model.id.toLowerCase().includes(filter) || model.name.toLowerCase().includes(filter));
+    return items.filter(model => matchesFilter(model, (kind === 'tts' ? filterTts : filterStt).trim().toLowerCase()));
   };
   const ttsLabel = model => `${model.name} — ${model.id}${model.formats?.length ? ` · ${model.formats.join('/')}` : ''}`;
   const sttLabel = model => `${model.name} — ${model.id}`;
+  const feedbackLabel = model => `${model.name} — ${model.id}`;
 
   /** A voice belongs to one model: changing the model resets the voice to one the new model publishes. */
   async function selectTtsModel(modelId) {
@@ -317,9 +331,34 @@ function speechSection(env, parent) {
     sttInfo.textContent = model ? model.description : '';
   }
 
+  function renderFeedback() {
+    const settings = env.state().settings;
+    if (catalog === null) {
+      feedbackField.wrap.hidden = true;
+      feedbackSearch.wrap.hidden = true;
+      feedbackManual.wrap.hidden = false;
+    } else {
+      feedbackField.wrap.hidden = false;
+      feedbackSearch.wrap.hidden = false;
+      feedbackManual.wrap.hidden = false;
+      fillSelect(feedbackField.select, optionsFor(modelOptions('feedback'), settings.feedbackModel, feedbackLabel), settings.feedbackModel);
+      feedbackField.select.onchange = () => void save({ feedbackModel: feedbackField.select.value });
+      feedbackSearch.input.oninput = () => { filterFeedback = feedbackSearch.input.value; renderFeedback(); };
+    }
+    feedbackManual.input.value = settings.feedbackModel;
+    const model = catalog?.feedback?.find(item => item.id === settings.feedbackModel) ?? null;
+    const parts = [];
+    if (settings.feedbackModel === '') parts.push(t('没有选择模型时，这个功能关闭。'));
+    else if (model) {
+      if (model.description) parts.push(model.description);
+      parts.push(t('模型 ID：{id}', { id: model.id }));
+    } else parts.push(t('这个模型不在当前目录里，将按手填的 ID 使用。'));
+    feedbackInfo.textContent = parts.join(' ');
+  }
+
   function renderCatalog() {
     if (catalog === null) return;
-    const counts = t('目录：{tts} 个合成模型、{stt} 个转写模型', { tts: catalog.tts.length, stt: catalog.stt.length });
+    const counts = t('目录：{tts} 个合成模型、{stt} 个转写模型、{feedback} 个发音分析模型', { tts: catalog.tts.length, stt: catalog.stt.length, feedback: catalog.feedback?.length ?? 0 });
     const when = catalog.fetchedAt ? t('，更新于 {time}', { time: new Date(catalog.fetchedAt).toLocaleString() }) : '';
     catalogLine.textContent = `${counts}${when}${catalog.stale ? t('（网络不可用，显示的是上次缓存的目录）') : ''}`;
   }
@@ -336,6 +375,7 @@ function speechSection(env, parent) {
     }
     renderTts();
     renderStt();
+    renderFeedback();
   }
 
   // The catalogs are public: this section works before a key is saved.
@@ -357,6 +397,10 @@ function speechSection(env, parent) {
 
   const manualSave = (input, keyName) => async () => {
     const value = input.value.trim();
+    if (keyName === 'feedbackModel') {
+      if (await save({ feedbackModel: value })) renderFeedback();
+      return;
+    }
     if (keyName === 'ttsModel') {
       await selectTtsModel(value);
       renderTts();
@@ -368,6 +412,7 @@ function speechSection(env, parent) {
   env.ui.button(ttsManualSave, t('使用这个合成模型 ID'), () => void manualSave(ttsManual.input, 'ttsModel')(), env.signal);
   env.ui.button(voiceManualSave, t('使用这个声音 ID'), () => void manualSave(voiceManual.input, 'ttsVoice')(), env.signal);
   env.ui.button(sttManualSave, t('使用这个转写模型 ID'), () => void manualSave(sttManual.input, 'sttModel')(), env.signal);
+  env.ui.button(feedbackManualSave, t('使用这个发音分析模型 ID'), () => void manualSave(feedbackManual.input, 'feedbackModel')(), env.signal);
 
   env.ui.confirmButton(tests, t('生成测试语音（会产生费用）'), async () => {
     testsResult.replaceChildren(el('p', 'se-muted', t('正在生成测试语音…')));
@@ -406,6 +451,7 @@ function speechSection(env, parent) {
       renderCatalog();
       renderTts();
       renderStt();
+      renderFeedback();
       const model = state.settings.ttsModel;
       if (model !== '' && !voicesLoaded.has(model)) {
         voicesLoaded.add(model);

@@ -20,6 +20,7 @@ const { loadAudioCatalog, findTtsModel, formatForModel, suggestedSetup } = requi
 const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
 const { recordingLevel } = require('./speech/wav.cjs');
+const { requestPronunciationFeedback } = require('./speech/feedback.cjs');
 const { suggestQuestions, requireQuestion, addQuestions, removeQuestion, attachQuestionAudio } = require('./questions.cjs');
 const { recordListen, recordResponse } = require('./exercises.cjs');
 const { LANGUAGES, DEFAULT_TARGET } = require('./languages.cjs');
@@ -65,9 +66,16 @@ function catalogView(catalog) {
     timestamps: model.timestamps,
     diarize: model.diarize,
   }));
+  const feedback = (catalog.feedback ?? []).map(model => ({
+    id: model.id,
+    name: model.name,
+    description: shortDescription(model.description),
+    contextLength: model.contextLength ?? null,
+  }));
   return {
     tts,
     stt,
+    feedback,
     fetchedAt: catalog.fetchedAt,
     cached: Boolean(catalog.cached),
     stale: Boolean(catalog.stale),
@@ -144,7 +152,7 @@ function createBackend(ctx, services = {}) {
       : null;
     // A billed transcription of a muted or silent take only returns "no speech"; say that first.
     if (recording && recording.peakPercent < 0.5) {
-      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`);
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`, null, { peak: recording.peakPercent });
     }
     const transcription = await transcribeAudio({
       wav,
@@ -243,6 +251,34 @@ function createBackend(ctx, services = {}) {
     return { base64: Buffer.from(audio.bytes).toString('base64'), mime: audio.mime, seconds: audio.seconds, modelId, voice };
   }
 
+  /** Sends one recording to the chosen audio-input model for experimental pronunciation feedback. */
+  async function pronunciationFeedback({ sentenceId, wavBase64 }) {
+    const state = store.get();
+    const sentence = requireSentence(state, sentenceId);
+    const { targetLanguage } = requirePassage(state, sentence.passageId);
+    const modelId = settings().feedbackModel;
+    if (modelId === '') throw new Error(t('还没有选择发音分析模型，请到插件设置里选择。'));
+    const key = requireApiKey();
+    const wav = decodeWav(wavBase64);
+    const level = recordingLevel(wav);
+    const recording = level
+      ? { seconds: Math.round(level.seconds * 10) / 10, peakPercent: Math.round(level.peak * 1000) / 10 }
+      : null;
+    if (recording && recording.peakPercent < 0.5) {
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`, null, { peak: recording.peakPercent });
+    }
+    const feedback = await requestPronunciationFeedback({
+      wav,
+      referenceText: sentence.target,
+      languageFull: LANGUAGES[targetLanguage].full,
+      modelId,
+      key,
+      fetchImpl,
+      signal: ctx.signal,
+    });
+    return { feedback, recording };
+  }
+
   /** Generates the IPA and stress hint for one sentence with the text model and keeps it with the sentence. */
   async function pronunciationHint({ sentenceId, force }) {
     const state = store.get();
@@ -313,6 +349,7 @@ function createBackend(ctx, services = {}) {
     'test-voice': testVoice,
     'test-transcription': testTranscription,
     'pronunciation-hint': pronunciationHint,
+    'pronunciation-feedback': pronunciationFeedback,
     'save-settings': patch => { store.change(state => { state.settings = applySettingsPatch(state.settings, patch); }); return view(); },
     'set-secret': ({ name, value }) => { secrets.set(name, value); return view(); },
     'clear-secret': ({ name }) => { secrets.clear(name); return view(); },

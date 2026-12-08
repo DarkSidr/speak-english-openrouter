@@ -25,12 +25,13 @@ const SPEECH_ERROR_CODES = Object.freeze([
 
 /** A failed speech call. `service` is 'openrouter'; `httpStatus` is null when no response arrived. */
 class SpeechError extends Error {
-  constructor(service, code, message, httpStatus = null) {
+  constructor(service, code, message, httpStatus = null, params = {}) {
     super(message);
     this.name = 'SpeechError';
     this.service = service;
     this.code = code;
     this.httpStatus = httpStatus;
+    this.params = params;
   }
 }
 
