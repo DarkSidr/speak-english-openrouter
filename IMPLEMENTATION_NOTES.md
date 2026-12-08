@@ -163,7 +163,7 @@ Verified in this working session, on the build that is in `release/`:
   and every backend operation through a fake host context and fake fetch.
 - `release/speak-english-openrouter-0.3.0.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`c111a13c…02e3a5` for this build). The package script
+  the `.sha256` verifies (`c54bbaab…f75887` for this build). The package script
   is manifest-driven and uses `zip -X`.
 - **LearnHarness 0.7.0 standalone smoke test** (the installed 0.7.0 app, not the
   0.8.0 checkout): installed the built `dist/` with `scripts/install.mjs` into a
@@ -261,6 +261,12 @@ carries interpolation parameters, so the silent-recording message shows the
 measured peak. The settings page shows the analysis-model picker with search,
 manual id entry, description and an explicit "off" state; the catalog line
 counts all three model lists.
+
+Continuous integration runs the suite on Node 22 (`.github/workflows/ci.yml`).
+That exposed an `AbortSignal.timeout` difference: its timer is unref'd on Node 22,
+so a hung fetch could be cancelled by the test runner before the timeout fired.
+`callService` now uses an explicit ref'd `setTimeout` plus `AbortSignal.any`, and
+the suite passes on both Node 22 and Node 26.
 
 Verification: `npm test` (240 tests), `npm run check`, `npm run build`,
 `npm run package`, plus a headless-browser smoke test against the standalone

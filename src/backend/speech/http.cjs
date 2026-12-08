@@ -9,19 +9,27 @@ const REQUEST_TIMEOUT_MS = 30_000;
  * timeout is still running. `read` turns the Response into the value to return.
  * A caller's own abort is rethrown untouched; a network failure or timeout
  * becomes a SpeechError.
+ *
+ * The timeout is an explicit ref'd timer rather than `AbortSignal.timeout`: the
+ * signal's timer is unref'd in some Node versions, so a hung fetch that only
+ * settles on abort could leave the event loop empty before the timeout fires.
  */
 async function callService(service, url, init, read, options = {}) {
   const { fetchImpl = fetch, signal, timeoutMs = REQUEST_TIMEOUT_MS } = options;
-  const timeout = AbortSignal.timeout(timeoutMs);
-  const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
   try {
     const response = await fetchImpl(url, { ...init, signal: combined });
     return await read(response);
   } catch (error) {
     if (error instanceof SpeechError) throw error;
     if (signal?.aborted) throw error;
-    if (timeout.aborted) throw new SpeechError(service, 'timeout', `${service} did not answer within ${timeoutMs} ms`);
+    if (timedOut) throw new SpeechError(service, 'timeout', `${service} did not answer within ${timeoutMs} ms`);
     throw new SpeechError(service, 'unreachable', `${service} is unreachable`);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
