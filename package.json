@@ -1,6 +1,6 @@
 {
   "name": "speak-english-openrouter",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "description": "LearnHarness plugin: turn your own sentences into English and drill them aloud, with OpenRouter speech (TTS and transcription).",

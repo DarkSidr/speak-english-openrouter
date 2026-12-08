@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.0.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.1.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains

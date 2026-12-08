@@ -161,9 +161,9 @@ Verified in this working session, on the build that is in `release/`:
   word comparison, WAV validation, settings validation, store v1→v3 and v2→v3
   upgrades with backups, secrets file permissions, audio file naming by mime,
   and every backend operation through a fake host context and fake fetch.
-- `release/speak-english-openrouter-0.4.0.zip` contains only
+- `release/speak-english-openrouter-0.4.1.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`c54bbaab…f75887` for the local build). The package
+  the `.sha256` verifies (`0aba5164…363c14` for the local build). The package
   script is manifest-driven and uses `zip -X`. GitHub Actions rebuilds the
   archive on the runner and attaches its own `.sha256` to the GitHub Release;
   ZIP entries store file timestamps, so the bytes of a CI build can differ from
@@ -290,3 +290,18 @@ new OpenRouter paths are covered by mocked responses only.
   built the plugin, re-ran the tests, packaged the ZIP and published the GitHub
   Release https://github.com/DarkSidr/speak-english-openrouter/releases/tag/v0.4.0
   with `speak-english-openrouter-0.4.0.zip` and its `.sha256`.
+
+## 0.4.1: free conversation after the first turn
+
+The 0.4.0 screen worked for the first turn and then failed on the next one with
+`Cannot read properties of undefined (reading 'totalTokens')`. The conversation
+history was sent to the host inference API as real assistant messages
+(`{role: 'assistant', content, timestamp}`), but the host normalizes context
+against its own `AssistantMessage` shape (api/provider/model/content/usage/
+stopReason) and read `usage.totalTokens` of an object that had none. The fix
+keeps the same dialogue in the prompt but sends it as plain text inside the one
+user message (`conversationUserPrompt` in `src/backend/conversation.cjs`);
+the host now sees exactly the same shape as translation and explanation do.
+The backend test asserts one user message containing "Conversation so far".
+`npm test` is 241 on Node 22 and Node 26; released as v0.4.1 through the
+tag-driven workflow.
