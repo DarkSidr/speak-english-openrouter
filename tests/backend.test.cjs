@@ -428,8 +428,11 @@ test('free conversation transcribes the turn, asks the text model and returns a 
   assert.equal(backend.asked.length, 1);
   const request = backend.asked[0];
   assert.match(request.context.systemPrompt, /CEFR level is B1/);
-  assert.deepEqual(request.context.messages.map(message => message.role), ['user', 'assistant', 'user']);
-  assert.equal(request.context.messages[2].content, 'hello');
+  assert.deepEqual(request.context.messages.map(message => message.role), ['user']);
+  assert.match(request.context.messages[0].content, /Conversation so far:/);
+  assert.match(request.context.messages[0].content, /Learner: Hello/);
+  assert.match(request.context.messages[0].content, /Partner: Hi! How are you\?/);
+  assert.match(request.context.messages[0].content, /latest spoken message \(transcribed\): hello/);
   assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/transcriptions').length, 1);
   assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/speech').length, 1);
 });

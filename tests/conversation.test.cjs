@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { conversationSystemPrompt, sanitizeTurns, parseConversationReply } = require('../src/backend/conversation.cjs');
+const { conversationSystemPrompt, conversationUserPrompt, sanitizeTurns, parseConversationReply } = require('../src/backend/conversation.cjs');
 
 test('the conversation prompt names the target variety, the native language and the CEFR level', () => {
   const prompt = conversationSystemPrompt({ nativeLanguage: 'ru-RU', targetLanguage: 'en-US', level: 'B1' });
@@ -11,6 +11,12 @@ test('the conversation prompt names the target variety, the native language and 
   assert.match(prompt, /CEFR level is B1/);
   assert.match(prompt, /"reply"/);
   assert.match(prompt, /"corrections"/);
+});
+
+test('the history and the latest transcript share one user message', () => {
+  const prompt = conversationUserPrompt({ turns: [{ role: 'user', text: 'Hello' }, { role: 'assistant', text: 'Hi! How are you?' }], transcript: 'I am fine.' });
+  assert.equal(prompt, "Conversation so far:\nLearner: Hello\nPartner: Hi! How are you?\n\nLearner's latest spoken message (transcribed): I am fine.");
+  assert.equal(conversationUserPrompt({ turns: [], transcript: 'Hello' }), "Learner's latest spoken message (transcribed): Hello");
 });
 
 test('the conversation history is bounded and cleaned', () => {

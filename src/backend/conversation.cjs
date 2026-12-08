@@ -28,6 +28,20 @@ Rules:
 - Do not mention the transcript, the correction list or this format. Do not score the learner.`;
 }
 
+/**
+ * The single user message for one turn: the bounded history as plain text plus the
+ * latest transcript. Sending assistant turns as host messages would need full
+ * AssistantMessage objects (api/provider/model/content/usage/stopReason); a plain
+ * transcript avoids that and keeps the model's view of the dialogue identical.
+ */
+function conversationUserPrompt({ turns, transcript }) {
+  const history = sanitizeTurns(turns).map(turn => `${turn.role === 'user' ? 'Learner' : 'Partner'}: ${turn.text}`);
+  return [
+    ...(history.length > 0 ? ['Conversation so far:', ...history, ''] : []),
+    `Learner's latest spoken message (transcribed): ${transcript}`,
+  ].join('\n');
+}
+
 /** Keeps a usable, bounded copy of the conversation history sent by the frontend. */
 function sanitizeTurns(value) {
   if (!Array.isArray(value)) return [];
@@ -70,4 +84,4 @@ function parseConversationReply(text) {
   return { reply, corrections, tip: cleanText(parsed.tip).slice(0, CORRECTION_MAX_CHARS) };
 }
 
-module.exports = { conversationSystemPrompt, sanitizeTurns, parseConversationReply, MAX_TURNS };
+module.exports = { conversationSystemPrompt, conversationUserPrompt, sanitizeTurns, parseConversationReply, MAX_TURNS };

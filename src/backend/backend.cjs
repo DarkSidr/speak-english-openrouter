@@ -21,7 +21,7 @@ const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
 const { recordingLevel } = require('./speech/wav.cjs');
 const { requestPronunciationFeedback } = require('./speech/feedback.cjs');
-const { conversationSystemPrompt, sanitizeTurns, parseConversationReply } = require('./conversation.cjs');
+const { conversationSystemPrompt, conversationUserPrompt, parseConversationReply } = require('./conversation.cjs');
 const { replyText } = require('./model-reply.cjs');
 const { suggestQuestions, requireQuestion, addQuestions, removeQuestion, attachQuestionAudio } = require('./questions.cjs');
 const { recordListen, recordResponse } = require('./exercises.cjs');
@@ -275,14 +275,13 @@ function createBackend(ctx, services = {}) {
     });
     const transcript = transcription.text.trim();
     if (transcript === '') throw new SpeechError('openrouter', 'no-speech', 'OpenRouter heard no speech in the recording');
-    const history = sanitizeTurns(turns).map(turn => ({ role: turn.role, content: turn.text, timestamp: Date.now() }));
     const model = await resolveModel(ctx.inference, current);
     const message = await ctx.inference.complete({
       model,
       purpose: 'user',
       context: {
         systemPrompt: conversationSystemPrompt({ nativeLanguage, targetLanguage, level: current.cefrLevel }),
-        messages: [...history, { role: 'user', content: transcript, timestamp: Date.now() }],
+        messages: [{ role: 'user', content: conversationUserPrompt({ turns, transcript }), timestamp: Date.now() }],
       },
       options: { maxTokens: 900 },
       signal: ctx.signal,
