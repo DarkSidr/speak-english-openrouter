@@ -163,7 +163,7 @@ Verified in this working session, on the build that is in `release/`:
   and every backend operation through a fake host context and fake fetch.
 - `release/speak-english-openrouter-0.3.0.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`49406b08…760c1230` for this build). The package script
+  the `.sha256` verifies (`71632aff…446036cb` for this build). The package script
   is manifest-driven and uses `zip -X`.
 - **LearnHarness 0.7.0 standalone smoke test** (the installed 0.7.0 app, not the
   0.8.0 checkout): installed the built `dist/` with `scripts/install.mjs` into a

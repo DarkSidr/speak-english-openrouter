@@ -309,6 +309,7 @@ export const EN = {
   '西班牙': 'Spain',
 
   // Settings
+  '界面语言': 'Interface language',
   '切换后，侧边栏入口和页面标题要重启应用才更新。': 'The sidebar entry and the page title change after the app restarts.',
   'OpenRouter 密钥': 'OpenRouter key',
   '语音合成和录音转写都用这一把密钥，费用从 OpenRouter 余额里扣。密钥只保存在这台电脑上的插件数据目录里，保存后不再显示。': "Speech synthesis and transcription both use this key, paid from your OpenRouter balance. The key is stored only in the plugin's data directory on this computer and is not shown again after saving.",

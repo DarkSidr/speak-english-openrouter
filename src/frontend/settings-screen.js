@@ -9,7 +9,7 @@ import { languageRows } from './language-pair.js';
 const MIC_TEST_SENTENCE = "I'll tell him about it.";
 const MIC_TEST_MS = 4000;
 // Shown in their own language whatever the interface language is.
-const LANGUAGE_NAMES = { zh: '中文', en: 'English' };
+const LANGUAGE_NAMES = { zh: 'Chinese', en: 'English' };
 const VOICE_SAME = '';
 
 /** One key: whether it is set, a field to paste a new one, save and clear. The stored value is never shown. */
@@ -77,7 +77,7 @@ function settingsRows(env, settings) {
   const row = (key, label, value, type, extras = {}, parse = input => input) => ({ key, label, value, type, ...extras, onChange: input => save({ [key]: parse(input) }) });
   const readsByChar = LANGUAGES[settings.nativeLanguage].readBy === 'char';
   return [
-    row('language', '界面语言 / Language', settings.language, 'dropdown', { description: t('切换后，侧边栏入口和页面标题要重启应用才更新。'), options: INTERFACE_LANGUAGES.map(value => ({ value, label: LANGUAGE_NAMES[value] })) }),
+    row('language', t('界面语言'), settings.language, 'dropdown', { description: t('切换后，侧边栏入口和页面标题要重启应用才更新。'), options: INTERFACE_LANGUAGES.map(value => ({ value, label: LANGUAGE_NAMES[value] })) }),
     ...languageRows(settings, save),
     row('dailyReviewLimit', t('每日复习上限（次）'), settings.dailyReviewLimit, 'number', { min: 1, max: 500, step: 1 }, Number),
     row('retention', t('目标保持率（%）'), Math.round(settings.retention * 100), 'number', { min: 70, max: 99, step: 1 }, input => Number(input) / 100),
