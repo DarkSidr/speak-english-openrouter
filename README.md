@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.1.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.2.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains
@@ -216,6 +216,43 @@ recordings stay until you ask for new ones. On a passage screen,
 of that passage with the current TTS model and voice (paid); a per-sentence
 action exists too.
 
+### Hands-free mode (voice activity detection)
+
+Hands-free is **off by default** and is enabled in the plugin settings. It works
+entirely inside the plugin: the microphone is analysed on the device with an
+adaptive energy detector (Web Audio API), so there is no ONNX model to download,
+no Python/Docker/CUDA, no extra server, and **listening costs no OpenRouter
+credit**.
+
+- **Shadowing and Recall:** the plugin starts listening when the exercise
+  appears, and again after the reference audio finishes or the next exercise
+  opens. Say the sentence and pause: after the configured silence the take is
+  encoded to the same 16 kHz mono WAV the manual recorder produces and sent
+  through the existing transcription pipeline. Sounds shorter than the minimum
+  speech duration are ignored as noise.
+- **Free conversation:** listens when the screen opens and after the model's
+  spoken answer ends; while the answer plays the detector is paused, so the
+  plugin never records its own voice.
+- **States** are shown above the controls: Listening, Recording, Processing,
+  Speaking, Paused, Error.
+- **Controls:** *Pause/Resume hands-free*, *Send now* (submit the take being
+  recorded), *Discard this recording*. The manual Record button (or Space in
+  Recall) keeps working; it pauses the hands-free listener while recording.
+- **No clipped words:** a pre-roll buffer from before the detected speech start
+  is kept, and the trailing silence is trimmed only after the last voiced frame
+  plus a short tail.
+- **Settings:** enable/disable, silence duration (500–5000 ms, default 2000),
+  minimum speech (default 300 ms), sensitivity (low/medium/high), maximum take
+  (default 120 s) and pre-roll (default 300 ms).
+- **Fallback:** if the microphone or the detector cannot start, the error is
+  shown and the manual recorder stays available.
+
+MVP scope: Shadowing, Recall and Free conversation; the other exercises still
+use the manual recorder. The detector is energy-based, so a very noisy room can
+still trigger a take — sensitivity and minimum speech duration are the controls
+for that. A Silero/ONNX detector may follow if the plugin asset pipeline can
+serve its model.
+
 ## What "scores" mean here (and what they do not)
 
 OpenRouter does not provide Azure-style pronunciation assessment: no phoneme
@@ -292,7 +329,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 240 tests, node:test, no network and no paid calls
+npm test          # 248 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

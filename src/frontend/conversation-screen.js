@@ -1,5 +1,6 @@
 import { el, errorLine } from './dom.js';
 import { createTakeRecorder } from './take-recorder.js';
+import { createHandsFree } from './hands-free.js';
 import { blobToWav } from './recorder.js';
 import { toBase64 } from './wav.js';
 import { t } from './i18n.js';
@@ -23,18 +24,23 @@ function playAudio(base64, mime, signal) {
 export function conversationScreen(app, root, signal) {
   const turns = [];
   let busy = false;
+  let userPaused = false;
 
   const header = el('div', 'se-header');
   app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   header.append(el('span', 'se-muted', t('自由对话 · CEFR {level}', { level: app.state.settings.cefrLevel })));
   const intro = el('p', 'se-muted', t('随便聊：你说一句，模型回答并读给你听，还会轻轻纠正你的说法。每轮都会产生语音和模型费用。'));
   const list = el('div', 'se-conversation');
+  const handsFreeStatus = el('p', 'se-status');
+  const handsFreeControls = el('div', 'se-actions');
+  handsFreeStatus.hidden = true;
+  handsFreeControls.hidden = true;
   const status = el('p', 'se-status');
   const actions = el('div', 'se-actions');
   const recordButton = app.ui.button(actions, t('● 开始说话'), () => toggle(), signal, { variant: 'default' });
   const finishButton = app.ui.button(actions, t('结束对话'), () => summary(), signal, { variant: 'ghost', disabled: true });
   const error = errorLine(root);
-  root.append(header, intro, list, status, actions);
+  root.append(header, intro, list, handsFreeStatus, handsFreeControls, status, actions);
 
   function correctionLine(fix) {
     return t('{original} → {better}：{why}', { original: fix.learner, better: fix.better, why: fix.why });
@@ -69,6 +75,7 @@ export function conversationScreen(app, root, signal) {
   async function send({ blob }) {
     if (busy) return;
     busy = true;
+    if (handsFree && !handsFreeFailed) handsFree.pause('processing');
     recordButton.update({ disabled: true, label: t('● 开始说话') });
     status.textContent = t('正在转写和思考…');
     error.clear();
@@ -80,14 +87,28 @@ export function conversationScreen(app, root, signal) {
       turns.push({ role: 'user', text: result.transcript });
       turns.push({ role: 'assistant', text: result.reply, audio: result.audio, corrections: result.corrections, tip: result.tip });
       render();
-      void playAudio(result.audio.base64, result.audio.mime, signal);
+      await playReply(result.audio);
     } catch (cause) {
       if (signal.aborted) return;
       status.textContent = '';
       error.show(cause);
     } finally {
       busy = false;
-      if (!signal.aborted) recordButton.update({ disabled: false });
+      if (!signal.aborted) {
+        recordButton.update({ disabled: false });
+        resumeHandsFree();
+      }
+    }
+  }
+
+  /** Plays the model's answer; the microphone does not listen while the plugin speaks. */
+  async function playReply(audio) {
+    if (!handsFree || handsFreeFailed) return;
+    handsFree.pause('speaking');
+    try {
+      await playAudio(audio.base64, audio.mime, signal);
+    } finally {
+      if (!signal.aborted && !userPaused) handsFree.resume();
     }
   }
 
@@ -98,8 +119,73 @@ export function conversationScreen(app, root, signal) {
     onError: cause => { recordButton.update({ label: t('● 开始说话') }); status.textContent = ''; error.show(cause); },
   });
 
+  const handsFree = app.state.settings.handsFree ? createHandsFree({
+    signal,
+    settings: app.state.settings,
+    onState: state => renderHandsFreeState(state),
+    onUtterance: taken => void send(taken),
+    onError: cause => error.show(cause),
+  }) : null;
+  let handsFreeFailed = false;
+  let pauseButton = null;
+  let forceSendButton = null;
+  let cancelTakeButton = null;
+
+  function renderHandsFreeState(state) {
+    if (!handsFree) return;
+    handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说一句…')
+      : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
+        : state === 'processing' ? t('免提：正在处理…')
+          : state === 'speaking' ? t('免提：正在播放回答，暂时不录音。')
+            : state === 'error' ? t('免提：出错了，请改用手动录音。')
+              : t('免提：已暂停。');
+    pauseButton?.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    forceSendButton?.update({ disabled: state !== 'recording' });
+    cancelTakeButton?.update({ disabled: state !== 'recording' });
+    if (!handsFreeFailed) {
+      recordButton.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    }
+  }
+
+  function resumeHandsFree() {
+    if (!handsFree || handsFreeFailed || userPaused) return;
+    handsFree.resume();
+  }
+
+  async function startHandsFree() {
+    if (!handsFree || handsFreeFailed) return;
+    try {
+      await handsFree.start();
+    } catch (cause) {
+      handsFreeFailed = true;
+      handsFreeStatus.hidden = true;
+      handsFreeControls.hidden = true;
+      recordButton.update({ label: t('● 开始说话') });
+      error.show(cause);
+    }
+  }
+
+  if (handsFree) {
+    handsFreeStatus.hidden = false;
+    handsFreeControls.hidden = false;
+    pauseButton = app.ui.button(handsFreeControls, t('暂停免提'), () => toggle(), signal, { variant: 'ghost' });
+    forceSendButton = app.ui.button(handsFreeControls, t('立即发送'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
+    cancelTakeButton = app.ui.button(handsFreeControls, t('取消这段录音'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
+  }
+
   function toggle() {
     if (busy) return;
+    if (handsFree && !handsFreeFailed) {
+      const state = handsFree.state();
+      if (state === 'listening' || state === 'recording') {
+        userPaused = true;
+        handsFree.pause();
+      } else {
+        userPaused = false;
+        handsFree.resume();
+      }
+      return;
+    }
     if (recorder.isRecording()) return recorder.stop();
     error.clear();
     return recorder.start(TAKE_LIMIT_MS);
@@ -108,6 +194,7 @@ export function conversationScreen(app, root, signal) {
   /** The end screen: how many turns were spoken and the collected corrections. */
   function summary() {
     recorder.cancel();
+    handsFree?.stop();
     const fixes = turns.flatMap(turn => turn.corrections ?? []);
     root.replaceChildren();
     const back = el('div', 'se-header');
@@ -125,4 +212,5 @@ export function conversationScreen(app, root, signal) {
   }
 
   render();
+  if (handsFree) void startHandsFree();
 }

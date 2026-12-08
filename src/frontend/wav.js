@@ -15,6 +15,22 @@ export function encodeWav(samples) {
   return new Uint8Array(view.buffer);
 }
 
+/** Resamples mono samples from any rate to 16 kHz (linear interpolation); 16 kHz input is returned as is. */
+export function resampleTo16k(samples, sampleRate) {
+  if (!(sampleRate > 0) || sampleRate === WAV_SAMPLE_RATE || samples.length === 0) return samples;
+  const length = Math.max(1, Math.round(samples.length * WAV_SAMPLE_RATE / sampleRate));
+  const output = new Float32Array(length);
+  const step = sampleRate / WAV_SAMPLE_RATE;
+  for (let index = 0; index < length; index += 1) {
+    const position = index * step;
+    const left = Math.min(samples.length - 1, Math.floor(position));
+    const right = Math.min(samples.length - 1, left + 1);
+    const fraction = position - left;
+    output[index] = samples[left] * (1 - fraction) + samples[right] * fraction;
+  }
+  return output;
+}
+
 /** Base64 without building one giant argument list. */
 export function toBase64(bytes) {
   let binary = '';

@@ -89,6 +89,14 @@ function settingsRows(env, settings) {
     row('speakingTimeFactor', t('说话时限（原声时长的几倍）'), settings.speakingTimeFactor, 'number', { min: 1, max: 5, step: 0.5 }, Number),
     row('cefrLevel', t('对话难度（CEFR）'), settings.cefrLevel, 'dropdown', { description: t('自由对话时模型使用的难度。'), options: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => ({ value: level, label: level })) }),
     row('explainAfterFailures', t('几次没说出来后提示讲解'), settings.explainAfterFailures, 'number', { min: 1, max: 20, step: 1 }, Number),
+    row('handsFree', t('免提模式'), settings.handsFree, 'toggle', { description: t('自动开始和结束录音：说完停顿后自动提交；目前用于分段跟读、试背和自由对话。') }),
+    row('vadSilenceMs', t('静音多久后提交（毫秒）'), settings.vadSilenceMs, 'number', { min: 500, max: 5000, step: 100, description: t('免提模式下停顿这么久就当作说完了。') }, Number),
+    row('vadMinSpeechMs', t('最短语音（毫秒）'), settings.vadMinSpeechMs, 'number', { min: 100, max: 2000, step: 50, description: t('比这更短的声音当作噪音忽略。') }, Number),
+    row('vadSensitivity', t('语音检测灵敏度'), settings.vadSensitivity, 'dropdown', {
+      options: [{ value: 'low', label: t('低（嘈杂环境）') }, { value: 'medium', label: t('中') }, { value: 'high', label: t('高（安静环境）') }],
+    }),
+    row('vadMaxMs', t('最长录音（毫秒）'), settings.vadMaxMs, 'number', { min: 10000, max: 300000, step: 5000, description: t('一段录音最多这么久，到时间会强制提交。') }, Number),
+    row('vadPreRollMs', t('预录缓冲（毫秒）'), settings.vadPreRollMs, 'number', { min: 0, max: 2000, step: 50, description: t('保留说话开始之前的一小段，避免切掉开头。') }, Number),
   ];
 }
 

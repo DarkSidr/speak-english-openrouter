@@ -3,6 +3,7 @@ import { appendWithKey } from './labels.js';
 import { blobToWav } from './recorder.js';
 import { createBlobPlayer, createSentencePlayer, playOrStop, slowToggle } from './sentence-player.js';
 import { createTakeRecorder, takeLimitMs } from './take-recorder.js';
+import { createHandsFree } from './hands-free.js';
 import { renderComparison } from './assessment-view.js';
 import { toBase64 } from './wav.js';
 import { t } from './i18n.js';
@@ -34,22 +35,45 @@ export function shadowScreen(app, root, signal, { passageId }) {
   const meaning = el('p', 'se-native');
   const spoken = el('p', 'se-target se-target-large');
   const listen = el('div', 'se-actions');
+  const handsFreeStatus = el('p', 'se-status');
+  const handsFreeControls = el('div', 'se-actions');
+  handsFreeStatus.hidden = true;
+  handsFreeControls.hidden = true;
   const status = el('p', 'se-status');
   const result = el('div', 'se-result');
   const hint = el('div', 'se-hint');
   const aiFeedback = el('div', 'se-ai-feedback');
   const after = el('div', 'se-actions');
-  card.append(meaning, spoken, hint, listen, status, result, aiFeedback);
+  card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeControls, status, result, aiFeedback);
   root.append(header, card);
   const error = errorLine(root);
-  root.append(after, el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。')));
+  const keyboardHint = el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。'));
+  root.append(after, keyboardHint);
 
-  const playOriginal = () => player.play(sentences[index].id, { rate: rate() }).catch(error.show);
+  let resumeAfterPlayback = false;
+  async function playOriginal() {
+    if (handsFree) {
+      resumeAfterPlayback = handsFree.state() === 'listening' || handsFree.state() === 'recording';
+      handsFree.pause('speaking');
+    }
+    try {
+      await player.play(sentences[index].id, { rate: rate() });
+    } catch (cause) {
+      error.show(cause);
+    } finally {
+      if (handsFree && resumeAfterPlayback && !signal.aborted) handsFree.resume();
+    }
+  }
   app.ui.button(listen, t('▶ 原声'), playOriginal, signal);
   app.keys.bind('reference', { run: playOrStop(player, playOriginal), label: t('原声') }, signal);
   const rate = slowToggle(listen);
   const recordButton = app.ui.button(listen, t('● 开始录音'), () => toggle(), signal, { variant: 'default' });
-  const ownButton = app.ui.button(listen, t('▶ 我的录音'), () => take && ownTakes.play(take.blob), signal, { disabled: true, key: 'mine' });
+  const ownButton = app.ui.button(listen, t('▶ 我的录音'), async () => {
+    if (!take) return;
+    const resume = handsFree?.state() === 'listening';
+    handsFree?.pause('speaking');
+    try { await ownTakes.play(take.blob); } finally { if (handsFree && resume && !signal.aborted) handsFree.resume(); }
+  }, signal, { disabled: true, key: 'mine' });
 
   async function score({ blob }) {
     const mine = turn;
@@ -72,6 +96,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
       if (signal.aborted || mine !== turn) return;
       status.textContent = '';
       error.show(cause);
+    } finally {
+      // A newer sentence may have started listening while this take was scored.
+      if (handsFree && !signal.aborted && mine === turn) handsFree.pause('paused');
     }
   }
 
@@ -82,8 +109,60 @@ export function shadowScreen(app, root, signal, { passageId }) {
     onError: cause => { recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; error.show(cause); },
   });
 
+  const handsFree = app.state.settings.handsFree ? createHandsFree({
+    signal,
+    settings: app.state.settings,
+    onState: state => renderHandsFreeState(state),
+    onUtterance: taken => { recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; void score(taken); },
+    onError: cause => error.show(cause),
+  }) : null;
+  let handsFreeFailed = false;
+  let listenToggle = null;
+  let forceSendButton = null;
+  let cancelTakeButton = null;
+
+  function renderHandsFreeState(state) {
+    if (!handsFree) return;
+    handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说这句话…')
+      : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
+        : state === 'processing' ? t('免提：正在处理这段录音…')
+          : state === 'speaking' ? t('免提：正在播放，暂时不录音。')
+            : state === 'error' ? t('免提：出错了，请改用手动录音。')
+              : t('免提：已暂停。');
+    listenToggle?.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    forceSendButton?.update({ disabled: state !== 'recording' });
+    cancelTakeButton?.update({ disabled: state !== 'recording' });
+  }
+
+  async function startListening() {
+    if (!handsFree || handsFreeFailed) return;
+    if (handsFree.isActive()) { handsFree.resume(); return; }
+    try {
+      await handsFree.start();
+    } catch (cause) {
+      handsFreeFailed = true;
+      handsFreeStatus.hidden = true;
+      handsFreeControls.hidden = true;
+      error.show(cause);
+    }
+  }
+
+  if (handsFree) {
+    handsFreeStatus.hidden = false;
+    handsFreeControls.hidden = false;
+    listenToggle = app.ui.button(handsFreeControls, t('暂停免提'), () => {
+      const state = handsFree.state();
+      if (state === 'listening' || state === 'recording') handsFree.pause();
+      else void startListening();
+    }, signal, { variant: 'ghost' });
+    forceSendButton = app.ui.button(handsFreeControls, t('立即发送'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
+    cancelTakeButton = app.ui.button(handsFreeControls, t('取消这段录音'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
+    keyboardHint.textContent = t('免提模式已开启：说完这句话，停顿后会自己提交；也可以用空格手动录音。');
+  }
+
   function toggle() {
     if (recorder.isRecording()) return recorder.stop();
+    handsFree?.pause();
     player.stop();
     ownTakes.stop();
     error.clear();
@@ -178,6 +257,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
 
   function show(next) {
     recorder.cancel();
+    handsFree?.pause();
     recordButton.update({ label: t('● 开始录音') });
     turn += 1;
     index = next;
@@ -197,7 +277,12 @@ export function shadowScreen(app, root, signal, { passageId }) {
     ownButton.update({ disabled: true });
     previousButton.update({ disabled: index === 0 });
     nextButton.update({ label: index === sentences.length - 1 ? t('完成，回到段落') : t('下一句 →') });
-    if (sentence.audio) void playOriginal();
+    if (handsFree && !handsFreeFailed) {
+      const mine = turn;
+      void startListening().then(() => { if (mine === turn && sentence.audio) void playOriginal(); });
+    } else if (sentence.audio) {
+      void playOriginal();
+    }
   }
 
   const previousButton = app.ui.button(after, t('← 上一句'), () => show(index - 1), signal, { variant: 'ghost', key: 'previous' });

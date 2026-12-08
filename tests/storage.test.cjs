@@ -23,6 +23,7 @@ test('a new store starts empty with the agreed defaults', t => {
     language: 'zh', nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
     modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '', feedbackModel: '',
     retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
+    handsFree: false, vadSilenceMs: 2000, vadMinSpeechMs: 300, vadSensitivity: 'medium', vadMaxMs: 120000, vadPreRollMs: 300,
   });
 });
 
@@ -235,6 +236,9 @@ test('settings patches are validated field by field', () => {
     [{ readingSpeed: 0 }, /读题速度应在 1 到 20 之间/], [{ readingSpeed: 20.5 }, /读题速度/], [{ readingSpeed: '5' }, /读题速度/],
     [{ readingCharsPerSecond: 5 }, /不支持的设置项：readingCharsPerSecond/], [{ languagesConfirmed: 'yes' }, /格式/],
     [{ startAllowanceSeconds: -1 }, /思考时间/], [{ explainAfterFailures: 0 }, /讲解/], [{ modelOverride: { provider: 'p' } }, /翻译模型/],
+    [{ handsFree: 'yes' }, /格式/], [{ vadSilenceMs: 400 }, /静音时长/], [{ vadSilenceMs: 5000.5 }, /静音时长/],
+    [{ vadMinSpeechMs: 99 }, /最短语音/], [{ vadSensitivity: 'max' }, /灵敏度/], [{ vadMaxMs: 9000 }, /最长录音/],
+    [{ vadMaxMs: 400000 }, /最长录音/], [{ vadPreRollMs: -1 }, /预录缓冲/], [{ vadPreRollMs: 2001 }, /预录缓冲/],
     [{ dayStart: 3 }, /不支持的设置项/], [null, /格式/], [[], /格式/],
   ];
   for (const [patch, expected] of refused) assert.throws(() => applySettingsPatch(current, patch), expected, JSON.stringify(patch));

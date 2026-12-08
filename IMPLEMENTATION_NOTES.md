@@ -155,13 +155,13 @@ The key is only used in the backend; it is never put in a URL, log or error.
 Verified in this working session, on the build that is in `release/`:
 
 - `npm ci` (with a workspace-local npm cache), `npm test`, `npm run check`,
-  `npm run build` and `npm run package` all pass. Test count: **240 passing**
+  `npm run build` and `npm run package` all pass. Test count: **248 passing**
   (`node:test`, no network, no paid calls). `npm test` also covers: OpenRouter
   request shapes and error mapping, catalog fetching/caching/failure fallback,
   word comparison, WAV validation, settings validation, store v1→v3 and v2→v3
   upgrades with backups, secrets file permissions, audio file naming by mime,
   and every backend operation through a fake host context and fake fetch.
-- `release/speak-english-openrouter-0.4.1.zip` contains only
+- `release/speak-english-openrouter-0.4.2.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
   the `.sha256` verifies (`0aba5164…363c14` for the local build). The package
   script is manifest-driven and uses `zip -X`. GitHub Actions rebuilds the
@@ -305,3 +305,48 @@ the host now sees exactly the same shape as translation and explanation do.
 The backend test asserts one user message containing "Conversation so far".
 `npm test` is 241 on Node 22 and Node 26; released as v0.4.1 through the
 tag-driven workflow.
+
+## 0.4.2: hands-free mode (voice activity detection)
+
+Scope: Shadowing, Recall and Free conversation. The manual recorder is
+unchanged; hands-free is an optional layer that produces the same
+`{ blob, speakMs }` take the manual recorder produces, so the existing
+`blobToWav` -> `score-attempt` / `conversation-reply` pipeline is reused.
+
+- **Detector (`src/frontend/vad.js`).** Pure adaptive energy VAD: RMS per audio
+  frame, a slow noise-floor estimate updated only while quiet, an absolute floor,
+  a sensitivity multiplier (low 2.5 / medium 1.8 / high 1.35), two loud frames
+  to start, and silence/minimum/maximum timers. It returns `start`, `end` and
+  `discard` events with frame indexes and the voiced duration; it has no DOM
+  dependencies and is covered by `tests/vad.test.cjs`.
+- **Capture (`src/frontend/hands-free.js`).** `getUserMedia` with echo
+  cancellation/noise suppression/auto gain, `AudioContext` + `ScriptProcessor`
+  frames (2048 samples), a short pre-roll ring, and WAV encoding through the
+  existing `encodeWav` after resampling to 16 kHz with a new pure
+  `resampleTo16k` helper. A take is emitted when the detector ends; the trailing
+  silence is trimmed to the last voiced frame plus 250 ms, and the pre-roll keeps
+  the first words. `pause('speaking')` is used around every plugin playback, so
+  reference audio and model answers are never captured. `stop()`/screen abort
+  disconnect the nodes and stop the microphone track.
+- **States and controls.** `listening`, `recording`, `processing`, `speaking`,
+  `paused`, `error` are rendered as text above the controls; the screens pause
+  the capture while a take is scored or the plugin speaks. Buttons: pause/resume,
+  send now (`forceSend`), discard (`cancel`). The manual recorder also pauses the
+  capture first, so two recorders never open the microphone at once. If the
+  microphone or the detector fails to start, the screens fall back to the manual
+  controls.
+- **Settings.** `handsFree` (default false), `vadSilenceMs` (500–5000),
+  `vadMinSpeechMs` (100–2000), `vadSensitivity` (low/medium/high), `vadMaxMs`
+  (10000–300000) and `vadPreRollMs` (0–2000), with validation messages and
+  English translations. Older stores get the defaults when opened.
+- **Tests and checks.** `tests/vad.test.cjs` covers thresholds, start/end,
+  too-short discard, maximum duration, pause, forced send and resampling; the
+  settings defaults and rules are covered in `tests/storage.test.cjs`; the i18n
+  tables stay exact. A headless Chrome smoke test with
+  `--use-fake-device-for-media-stream` and a WAV file of silence + a tone proved
+  the full sequence in Shadowing (listening -> recording -> submitted take ->
+  error for the fake key), Recall (automatic take -> self-check -> verdict) and
+  Free conversation (listening -> recording -> processing -> listening again),
+  and that the manual Record button still works with hands-free off. No paid
+  call is needed by the feature itself; the smoke test used an invalid key and
+  only a rejected request (the microphone and detector are local).

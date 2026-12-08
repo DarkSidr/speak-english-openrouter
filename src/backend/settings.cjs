@@ -20,6 +20,12 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * speakingTimeFactor     speaking limit as a multiple of the reference audio's length
  * cefrLevel              difficulty the free-conversation partner aims at, A1..C2
  * explainAfterFailures   failures on one sentence before the plugin suggests an explanation
+ * handsFree              hands-free recording: the microphone listens and a take is sent by itself
+ * vadSilenceMs           silence that ends a hands-free take, in milliseconds
+ * vadMinSpeechMs         shorter sounds are ignored as noise, in milliseconds
+ * vadSensitivity         'low' | 'medium' | 'high' speech detection sensitivity
+ * vadMaxMs               longest hands-free take, in milliseconds
+ * vadPreRollMs           audio kept from before the detected speech start, in milliseconds
  */
 const defaultSettings = () => ({
   language: 'zh',
@@ -39,6 +45,12 @@ const defaultSettings = () => ({
   speakingTimeFactor: 2,
   cefrLevel: 'B1',
   explainAfterFailures: 3,
+  handsFree: false,
+  vadSilenceMs: 2000,
+  vadMinSpeechMs: 300,
+  vadSensitivity: 'medium',
+  vadMaxMs: 120000,
+  vadPreRollMs: 300,
 });
 
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -49,6 +61,7 @@ const isModel = value => value !== null && typeof value === 'object' && typeof v
 const isOptional = (value, check) => value === '' || check(value);
 
 const CEFR_LEVELS = Object.freeze(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+const VAD_SENSITIVITIES = Object.freeze(['low', 'medium', 'high']);
 
 const RULES = {
   language: [value => INTERFACE_LANGUAGES.includes(value), mark('界面语言只能是中文或英文。')],
@@ -68,6 +81,12 @@ const RULES = {
   speakingTimeFactor: [value => inRange(value, 1, 5), mark('说话时限应为原声时长的 1 到 5 倍。')],
   cefrLevel: [value => CEFR_LEVELS.includes(value), mark('对话难度应为 A1 到 C2 之一。')],
   explainAfterFailures: [value => wholeInRange(value, 1, 20), mark('提示讲解的次数应为 1 到 20 的整数。')],
+  handsFree: [value => typeof value === 'boolean', mark('设置格式不对。')],
+  vadSilenceMs: [value => wholeInRange(value, 500, 5000), mark('静音时长应为 500 到 5000 毫秒的整数。')],
+  vadMinSpeechMs: [value => wholeInRange(value, 100, 2000), mark('最短语音应为 100 到 2000 毫秒的整数。')],
+  vadSensitivity: [value => VAD_SENSITIVITIES.includes(value), mark('灵敏度只能是 low、medium 或 high。')],
+  vadMaxMs: [value => wholeInRange(value, 10000, 300000), mark('最长录音应为 10 到 300 秒之间。')],
+  vadPreRollMs: [value => wholeInRange(value, 0, 2000), mark('预录缓冲应为 0 到 2000 毫秒的整数。')],
 };
 
 /**
@@ -114,4 +133,4 @@ function applySettingsPatch(current, patch) {
   return next;
 }
 
-module.exports = { defaultSettings, applySettingsPatch, CEFR_LEVELS };
+module.exports = { defaultSettings, applySettingsPatch, CEFR_LEVELS, VAD_SENSITIVITIES };

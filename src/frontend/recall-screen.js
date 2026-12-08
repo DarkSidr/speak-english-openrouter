@@ -3,6 +3,7 @@ import { cueHeading } from './labels.js';
 import { shouldSuggestExplanation } from './lookup.js';
 import { createBlobPlayer, createSentencePlayer } from './sentence-player.js';
 import { createTakeRecorder } from './take-recorder.js';
+import { createHandsFree } from './hands-free.js';
 import { renderCardBack, VERDICT_RULE } from './card-back.js';
 import { openExplanation, suggestExplanation } from './explain-panel.js';
 import { speakLimitMs } from './time-limits.js';
@@ -23,6 +24,7 @@ export function recallScreen(app, root, signal, { passageId }) {
   let position = 0;
   let card = null;
   let cardScope = lifetime(signal);
+  let frontUi = null;
 
   const header = el('div', 'se-header');
   app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
@@ -46,6 +48,37 @@ export function recallScreen(app, root, signal, { passageId }) {
     onTake: taken => { if (card?.side === 'front') { card.taken = taken; card.speakMs = taken.speakMs; showBack(); } },
     onError: cause => { error.show(cause); },
   });
+
+  const handsFree = app.state.settings.handsFree ? createHandsFree({
+    signal,
+    settings: app.state.settings,
+    onState: state => renderHandsFreeState(state),
+    onUtterance: taken => { if (card?.side === 'front') { card.taken = taken; card.speakMs = taken.speakMs; showBack(); } },
+    onError: cause => error.show(cause),
+  }) : null;
+  let handsFreeFailed = false;
+
+  function handsFreeText(state) {
+    return state === 'listening' ? t('免提：正在听，请说这句话…')
+      : state === 'recording' ? t('免提：正在录音，停顿后会提交。')
+        : state === 'processing' ? t('免提：正在处理这段录音…')
+          : state === 'error' ? t('免提：出错了，请按空格手动录音。')
+            : t('免提：已暂停，按空格手动录音。');
+  }
+
+  function renderHandsFreeState(state) {
+    if (!frontUi) return;
+    frontUi.status.textContent = handsFreeText(state);
+    frontUi.toggle.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    frontUi.force.update({ disabled: state !== 'recording' });
+    frontUi.cancel.update({ disabled: state !== 'recording' });
+  }
+
+  async function startListening() {
+    if (!handsFree || handsFreeFailed) return;
+    if (handsFree.isActive()) { handsFree.resume(); return; }
+    try { await handsFree.start(); } catch (cause) { handsFreeFailed = true; error.show(cause); }
+  }
 
   /** Sends the verdict. Returns whether the backend took it. */
   async function judge(current, said) {
@@ -93,6 +126,8 @@ export function recallScreen(app, root, signal, { passageId }) {
   function showBack() {
     const current = card;
     current.side = 'back';
+    frontUi = null;
+    handsFree?.pause();
     const scope = newStep();
     const verdict = renderCardBack(env, body, scope, current, { kind: 'recall', onExplain: () => explain(current) });
     if (current.judged) {
@@ -108,6 +143,7 @@ export function recallScreen(app, root, signal, { passageId }) {
   async function giveUp() {
     const current = card;
     recorder.cancel();
+    handsFree?.pause();
     current.responseMs = performance.now() - current.shownAt;
     if (await judge(current, false)) showBack();
   }
@@ -115,6 +151,8 @@ export function recallScreen(app, root, signal, { passageId }) {
   function showSummary() {
     const scope = newStep();
     card = null;
+    frontUi = null;
+    handsFree?.pause();
     progress.textContent = t('试背');
     const lines = queue.length === 0
       ? [t('这一段今天没有要试背的句子。')]
@@ -137,12 +175,31 @@ export function recallScreen(app, root, signal, { passageId }) {
     const prompt = el('p', 'se-status', t('按空格开始说。'));
     card = { sentence, language: passage.targetLanguage, attemptId: crypto.randomUUID(), side: 'front', shownAt: performance.now(), responseMs: null, speakMs: null, taken: null, judged: false, prompt };
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', 'se-muted', cueHeading(passage)), el('p', 'se-cue', sentence.native), prompt, actions);
+    const handsFreeLine = el('p', 'se-status', handsFree ? handsFreeText(handsFree.state()) : '');
+    const handsFreeActions = el('div', 'se-actions');
+    handsFreeLine.hidden = !handsFree;
+    handsFreeActions.hidden = !handsFree;
+    body.replaceChildren(el('p', 'se-muted', cueHeading(passage)), el('p', 'se-cue', sentence.native), prompt, handsFreeLine, handsFreeActions, actions);
+    if (handsFree) {
+      frontUi = {
+        status: handsFreeLine,
+        toggle: app.ui.button(handsFreeActions, t('暂停免提'), () => {
+          const state = handsFree.state();
+          if (state === 'listening' || state === 'recording') handsFree.pause();
+          else void startListening();
+        }, scope, { variant: 'ghost' }),
+        force: app.ui.button(handsFreeActions, t('立即发送'), () => handsFree.forceSend(), scope, { variant: 'ghost', disabled: true }),
+        cancel: app.ui.button(handsFreeActions, t('取消这段录音'), () => handsFree.cancel(), scope, { variant: 'ghost', disabled: true }),
+      };
+      renderHandsFreeState(handsFree.state());
+    }
     app.ui.button(actions, t('想不起来，看答案'), giveUp, scope, { variant: 'ghost', key: 'answer' });
+    if (handsFree && !handsFreeFailed) void startListening();
   }
 
   function speak() {
     if (recorder.isRecording()) { void recorder.stop(); return; }
+    handsFree?.pause();
     card.responseMs = performance.now() - card.shownAt;
     void recorder.start(speakLimitMs(card.sentence, app.state.settings));
   }
