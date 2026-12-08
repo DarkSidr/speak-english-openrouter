@@ -35,16 +35,20 @@ export function shadowScreen(app, root, signal, { passageId }) {
   const meaning = el('p', 'se-native');
   const spoken = el('p', 'se-target se-target-large');
   const listen = el('div', 'se-actions');
-  const handsFreeStatus = el('p', 'se-status');
+  const handsFreeStatus = el('p', 'se-status se-hands-free-status');
+  const handsFreeLevel = el('div', 'se-level');
+  const handsFreeFill = el('div', 'se-level-fill');
+  handsFreeLevel.append(handsFreeFill);
   const handsFreeControls = el('div', 'se-actions');
   handsFreeStatus.hidden = true;
+  handsFreeLevel.hidden = true;
   handsFreeControls.hidden = true;
   const status = el('p', 'se-status');
   const result = el('div', 'se-result');
   const hint = el('div', 'se-hint');
   const aiFeedback = el('div', 'se-ai-feedback');
   const after = el('div', 'se-actions');
-  card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeControls, status, result, aiFeedback);
+  card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeLevel, handsFreeControls, status, result, aiFeedback);
   root.append(header, card);
   const error = errorLine(root);
   const keyboardHint = el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。'));
@@ -115,6 +119,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
     onState: state => renderHandsFreeState(state),
     onUtterance: taken => { recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; void score(taken); },
     onError: cause => error.show(cause),
+    onLevel: value => { handsFreeFill.style.width = `${Math.round(value * 100)}%`; },
   }) : null;
   let handsFreeFailed = false;
   let listenToggle = null;
@@ -123,6 +128,8 @@ export function shadowScreen(app, root, signal, { passageId }) {
 
   function renderHandsFreeState(state) {
     if (!handsFree) return;
+    handsFreeStatus.className = `se-status se-hands-free-status se-hf-${state}`;
+    if (state !== 'listening' && state !== 'recording') handsFreeFill.style.width = '0%';
     handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说这句话…')
       : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
         : state === 'processing' ? t('免提：正在处理这段录音…')
@@ -137,11 +144,13 @@ export function shadowScreen(app, root, signal, { passageId }) {
   async function startListening() {
     if (!handsFree || handsFreeFailed) return;
     if (handsFree.isActive()) { handsFree.resume(); return; }
+    handsFreeStatus.textContent = t('免提：正在打开麦克风…');
     try {
       await handsFree.start();
     } catch (cause) {
       handsFreeFailed = true;
       handsFreeStatus.hidden = true;
+      handsFreeLevel.hidden = true;
       handsFreeControls.hidden = true;
       error.show(cause);
     }
@@ -149,6 +158,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
 
   if (handsFree) {
     handsFreeStatus.hidden = false;
+    handsFreeLevel.hidden = false;
     handsFreeControls.hidden = false;
     listenToggle = app.ui.button(handsFreeControls, t('暂停免提'), () => {
       const state = handsFree.state();

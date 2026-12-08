@@ -36,7 +36,7 @@ function encodeTake(frames) {
  * `onUtterance({ blob, speakMs })` is called with the same shape the manual
  * recorder emits, so existing scoring code does not need to know the difference.
  */
-export function createHandsFree({ signal, settings, onUtterance, onState, onError }) {
+export function createHandsFree({ signal, settings, onUtterance, onState, onError, onLevel }) {
   const Context = contextClass();
   let closed = Boolean(signal?.aborted);
   let state = 'paused';
@@ -51,6 +51,9 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
   let ring = [];
   let ringMs = 0;
   let utterance = null;
+  let framesSinceStart = 0;
+  let watchdog = null;
+  let lastLevelAt = 0;
 
   const report = next => {
     if (state === next) return;
@@ -101,13 +104,31 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
     }
   }
 
+  function resumeContext() {
+    try {
+      const resuming = context?.resume?.();
+      resuming?.catch?.(() => {});
+    } catch {
+      // A context that refuses to resume will show up as the no-audio watchdog.
+    }
+  }
+
   function handleAudio(event) {
     if (closed || state !== 'listening' && state !== 'recording') return;
+    framesSinceStart += 1;
+    if (watchdog !== null) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
     const input = event.inputBuffer.getChannelData(0);
     const samples = new Float32Array(input);
     let sum = 0;
     for (let index = 0; index < samples.length; index += 1) sum += samples[index] * samples[index];
     const rms = Math.sqrt(sum / Math.max(1, samples.length));
+    if (onLevel && performance.now() - lastLevelAt > 80) {
+      lastLevelAt = performance.now();
+      onLevel(Math.min(1, rms * 8));
+    }
     const durationMs = (samples.length / context.sampleRate) * 1000;
     frameMs = durationMs;
     const frame = { index: frameCounter, samples, durationMs, sampleRate: context.sampleRate };
@@ -150,7 +171,6 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
     stream = media;
     try {
       context = new Context();
-      await context.resume?.();
       source = context.createMediaStreamSource(stream);
       processor = context.createScriptProcessor(2048, 1, 1);
       sink = context.createGain();
@@ -159,6 +179,9 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       source.connect(processor);
       processor.connect(sink);
       sink.connect(context.destination);
+      // `resume()` can stay pending when there has been no user gesture yet;
+      // the nodes must exist regardless, and any later click resumes the sound.
+      resumeContext();
     } catch (error) {
       release();
       throw error;
@@ -170,11 +193,22 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       sensitivity: settings.vadSensitivity,
     });
     frameCounter = 0;
+    framesSinceStart = 0;
     clearBuffers();
     report('listening');
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      if (closed || framesSinceStart > 0) return;
+      report('error');
+      onError?.(new Error(t('麦克风没有声音。请点“继续免提”并允许麦克风。')));
+    }, 1500);
   }
 
   function release() {
+    if (watchdog !== null) {
+      clearTimeout(watchdog);
+      watchdog = null;
+    }
     if (processor) {
       processor.removeEventListener('audioprocess', handleAudio);
       processor.disconnect();
@@ -200,6 +234,12 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
     report('paused');
   };
   signal?.addEventListener('abort', stop, { once: true });
+  // Any click or tap is a user gesture: use it to unlock a suspended AudioContext.
+  const unlock = () => resumeContext();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    signal?.addEventListener('abort', () => window.removeEventListener('pointerdown', unlock), { once: true });
+  }
 
   return {
     /** Opens the microphone and starts listening; throws a user-facing Error when that is impossible. */
@@ -215,12 +255,14 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       if (closed) return;
       clearBuffers();
       detector?.pause();
+      onLevel?.(0);
       report(next);
     },
     /** Listens again, clearing anything recorded while it was paused. */
     resume() {
       if (closed || !stream) return;
       clearBuffers();
+      resumeContext();
       detector?.resume();
       report('listening');
     },

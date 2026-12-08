@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.3.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.4.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains
@@ -233,8 +233,12 @@ credit**.
 - **Free conversation:** listens when the screen opens and after the model's
   spoken answer ends; while the answer plays the detector is paused, so the
   plugin never records its own voice.
-- **States** are shown above the controls: Listening, Recording, Processing,
-  Speaking, Paused, Error.
+- **States** are shown above the controls with a live dot, a level meter and
+  the text: Listening, Recording, Processing, Speaking, Paused, Error. If the
+  microphone sends no audio at all (permission or suspended audio context), the
+  screen says so instead of waiting silently; the first frames calibrate the
+  room noise, so a fan or an air conditioner is not mistaken for one endless
+  take.
 - **Controls:** *Pause/Resume hands-free*, *Send now* (submit the take being
   recorded), *Discard this recording*. The manual Record button (or Space in
   Recall) keeps working; it pauses the hands-free listener while recording.
@@ -329,7 +333,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 252 tests, node:test, no network and no paid calls
+npm test          # 253 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

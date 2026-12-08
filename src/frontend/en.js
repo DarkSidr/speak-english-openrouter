@@ -466,6 +466,8 @@ export const EN = {
   '现在 {rate} 倍 · 第 {rung}/{total} 档': 'Now {rate}× · step {rung}/{total}',
 
   '免提：正在听，请说一句…': 'Hands-free: listening, say something…',
+  '免提：正在打开麦克风…': 'Hands-free: opening the microphone…',
+  '麦克风没有声音。请点“继续免提”并允许麦克风。': 'The microphone is not sending audio yet. Click “Resume hands-free” and allow the microphone.',
   '免提：正在录音，停顿后会发送。': 'Hands-free: recording; it will send after you pause.',
   '免提：正在处理…': 'Hands-free: processing…',
   '免提：正在播放回答，暂时不录音。': 'Hands-free: playing the answer; not listening meanwhile.',
@@ -496,4 +498,7 @@ export const EN = {
   '预录缓冲（毫秒）': 'Pre-roll buffer (ms)',
   '保留说话开始之前的一小段，避免切掉开头。': 'Audio kept from before the detected speech start, so the first words are not cut off.',
   '免提模式已开启：说完这句话，停顿后会自己提交；也可以用空格手动录音。': 'Hands-free is on: a pause after the sentence submits it automatically; Space still records manually.',
+
+  '免提已开启：直接说话，停顿约 {seconds} 秒后自动发送；回复播完会自动继续听。': 'Hands-free is on: just speak; after about {seconds} s of silence the take is sent, and listening resumes when the answer finishes.',
+  '免提已开启：直接说出这句话，停顿后会自己提交。': 'Hands-free is on: just say the sentence; it is submitted after you pause.',
 };

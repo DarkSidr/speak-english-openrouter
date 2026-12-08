@@ -24,17 +24,23 @@ export function conversationScreen(app, root, signal) {
   app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   header.append(el('span', 'se-muted', t('自由对话 · CEFR {level}', { level: app.state.settings.cefrLevel })));
   const intro = el('p', 'se-muted', t('随便聊：你说一句，模型回答并读给你听，还会轻轻纠正你的说法。每轮都会产生语音和模型费用。'));
+  const handsFreeHint = el('p', 'se-muted');
+  handsFreeHint.hidden = true;
   const list = el('div', 'se-conversation');
-  const handsFreeStatus = el('p', 'se-status');
+  const handsFreeStatus = el('p', 'se-status se-hands-free-status');
+  const handsFreeLevel = el('div', 'se-level');
+  const handsFreeFill = el('div', 'se-level-fill');
+  handsFreeLevel.append(handsFreeFill);
   const handsFreeControls = el('div', 'se-actions');
   handsFreeStatus.hidden = true;
+  handsFreeLevel.hidden = true;
   handsFreeControls.hidden = true;
   const status = el('p', 'se-status');
   const actions = el('div', 'se-actions');
   const recordButton = app.ui.button(actions, t('● 开始说话'), () => toggle(), signal, { variant: 'default' });
   const finishButton = app.ui.button(actions, t('结束对话'), () => summary(), signal, { variant: 'ghost', disabled: true });
   const error = errorLine(root);
-  root.append(header, intro, list, handsFreeStatus, handsFreeControls, status, actions);
+  root.append(header, intro, handsFreeHint, handsFreeStatus, handsFreeLevel, list, handsFreeControls, status, actions);
 
   function correctionLine(fix) {
     return t('{original} → {better}：{why}', { original: fix.learner, better: fix.better, why: fix.why });
@@ -124,6 +130,7 @@ export function conversationScreen(app, root, signal) {
     onState: state => renderHandsFreeState(state),
     onUtterance: taken => void send(taken),
     onError: cause => error.show(cause),
+    onLevel: value => { handsFreeFill.style.width = `${Math.round(value * 100)}%`; },
   }) : null;
   let handsFreeFailed = false;
   let pauseButton = null;
@@ -132,6 +139,8 @@ export function conversationScreen(app, root, signal) {
 
   function renderHandsFreeState(state) {
     if (!handsFree) return;
+    handsFreeStatus.className = `se-status se-hands-free-status se-hf-${state}`;
+    if (state !== 'listening' && state !== 'recording') handsFreeFill.style.width = '0%';
     handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说一句…')
       : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
         : state === 'processing' ? t('免提：正在处理…')
@@ -153,11 +162,13 @@ export function conversationScreen(app, root, signal) {
 
   async function startHandsFree() {
     if (!handsFree || handsFreeFailed) return;
+    handsFreeStatus.textContent = t('免提：正在打开麦克风…');
     try {
       await handsFree.start();
     } catch (cause) {
       handsFreeFailed = true;
       handsFreeStatus.hidden = true;
+      handsFreeLevel.hidden = true;
       handsFreeControls.hidden = true;
       recordButton.update({ label: t('● 开始说话') });
       error.show(cause);
@@ -166,7 +177,10 @@ export function conversationScreen(app, root, signal) {
 
   if (handsFree) {
     handsFreeStatus.hidden = false;
+    handsFreeLevel.hidden = false;
     handsFreeControls.hidden = false;
+    handsFreeHint.hidden = false;
+    handsFreeHint.textContent = t('免提已开启：直接说话，停顿约 {seconds} 秒后自动发送；回复播完会自动继续听。', { seconds: (app.state.settings.vadSilenceMs / 1000).toFixed(1) });
     pauseButton = app.ui.button(handsFreeControls, t('暂停免提'), () => toggle(), signal, { variant: 'ghost' });
     forceSendButton = app.ui.button(handsFreeControls, t('立即发送'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
     cancelTakeButton = app.ui.button(handsFreeControls, t('取消这段录音'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });

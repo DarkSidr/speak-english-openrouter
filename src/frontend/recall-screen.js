@@ -68,6 +68,7 @@ export function recallScreen(app, root, signal, { passageId }) {
 
   function renderHandsFreeState(state) {
     if (!frontUi) return;
+    frontUi.status.className = `se-status se-hands-free-status se-hf-${state}`;
     frontUi.status.textContent = handsFreeText(state);
     frontUi.toggle.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
     frontUi.force.update({ disabled: state !== 'recording' });
@@ -77,7 +78,12 @@ export function recallScreen(app, root, signal, { passageId }) {
   async function startListening() {
     if (!handsFree || handsFreeFailed) return;
     if (handsFree.isActive()) { handsFree.resume(); return; }
+    handsFreeLineOpening();
     try { await handsFree.start(); } catch (cause) { handsFreeFailed = true; error.show(cause); }
+  }
+
+  function handsFreeLineOpening() {
+    if (frontUi) frontUi.status.textContent = t('免提：正在打开麦克风…');
   }
 
   /** Sends the verdict. Returns whether the backend took it. */
@@ -172,7 +178,7 @@ export function recallScreen(app, root, signal, { passageId }) {
     const scope = newStep();
     const sentence = queue[position];
     progress.textContent = t('试背 · 第 {position}/{total} 句', { position: position + 1, total: queue.length });
-    const prompt = el('p', 'se-status', t('按空格开始说。'));
+    const prompt = el('p', 'se-status', handsFree ? t('免提已开启：直接说出这句话，停顿后会自己提交。') : t('按空格开始说。'));
     card = { sentence, language: passage.targetLanguage, attemptId: crypto.randomUUID(), side: 'front', shownAt: performance.now(), responseMs: null, speakMs: null, taken: null, judged: false, prompt };
     const actions = el('div', 'se-actions');
     const handsFreeLine = el('p', 'se-status', handsFree ? handsFreeText(handsFree.state()) : '');

@@ -13,11 +13,13 @@
 export const VAD_SENSITIVITIES = Object.freeze(['low', 'medium', 'high']);
 
 const SENSITIVITY_FACTORS = Object.freeze({ low: 2.5, medium: 1.8, high: 1.35 });
-const ABSOLUTE_FLOOR = 0.006;
+const ABSOLUTE_FLOOR = 0.003;
 const INITIAL_NOISE_FLOOR = 0.002;
 const NOISE_ALPHA = 0.05;
 const MIN_NOISE_FLOOR = 0.0005;
 const START_FRAMES = 2;
+/** The first frames of a session are treated as room noise, even in a noisy room. */
+const CALIBRATION_FRAMES = 8;
 
 /** The RMS a frame must reach to count as speech for this noise floor and sensitivity. */
 export function energyThreshold(noiseFloor, sensitivity = 'medium') {
@@ -26,7 +28,7 @@ export function energyThreshold(noiseFloor, sensitivity = 'medium') {
 }
 
 /** Returns a detector: `push(frame)` gives null or a start/end/discard event. */
-export function createVadDetector({ silenceMs = 2000, minSpeechMs = 300, maxMs = 120000, sensitivity = 'medium' } = {}) {
+export function createVadDetector({ silenceMs = 2000, minSpeechMs = 300, maxMs = 120000, sensitivity = 'medium', calibrationFrames = CALIBRATION_FRAMES } = {}) {
   const silenceLimit = Math.max(1, silenceMs);
   const minimumSpeech = Math.max(0, minSpeechMs);
   const maximumTake = Math.max(1, maxMs);
@@ -35,6 +37,7 @@ export function createVadDetector({ silenceMs = 2000, minSpeechMs = 300, maxMs =
   let paused = false;
   let noiseFloor = INITIAL_NOISE_FLOOR;
   let threshold = energyThreshold(noiseFloor, sensitivity);
+  let calibration = [];
   let above = 0;
   let voiceStartIndex = -1;
   let lastVoiceIndex = -1;
@@ -68,6 +71,18 @@ export function createVadDetector({ silenceMs = 2000, minSpeechMs = 300, maxMs =
       frameIndex += 1;
       const loud = rms >= threshold;
       if (mode === 'listening') {
+        // Calibrate on the first frames: the median is the room, not a word
+        // spoken immediately after the screen opens, and it also prevents a
+        // noisy room from looking like one endless take.
+        if (calibration.length < calibrationFrames) {
+          calibration.push(rms);
+          if (calibration.length === calibrationFrames) {
+            const sorted = [...calibration].sort((left, right) => left - right);
+            noiseFloor = Math.max(MIN_NOISE_FLOOR, sorted[Math.floor(sorted.length / 2)]);
+            threshold = energyThreshold(noiseFloor, sensitivity);
+          }
+          return null;
+        }
         if (!loud) {
           noiseFloor = Math.max(MIN_NOISE_FLOOR, noiseFloor * (1 - NOISE_ALPHA) + rms * NOISE_ALPHA);
           threshold = energyThreshold(noiseFloor, sensitivity);
@@ -118,7 +133,9 @@ export function createVadDetector({ silenceMs = 2000, minSpeechMs = 300, maxMs =
       frameIndex = 0;
       noiseFloor = INITIAL_NOISE_FLOOR;
       threshold = energyThreshold(noiseFloor, sensitivity);
+      calibration = [];
     },
+    calibrating: () => calibration.length < calibrationFrames,
     state: () => (paused ? 'paused' : mode),
     threshold: () => threshold,
     noiseFloor: () => noiseFloor,

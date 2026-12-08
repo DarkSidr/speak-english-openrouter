@@ -134,3 +134,16 @@
 .se-root .se-bubble-label { font-size: 12px; color: var(--muted-foreground, #888); margin: 0 0 2px; }
 .se-root .se-bubble-text { margin: 0 0 4px; font-size: 16px; }
 .se-root .se-corrections { margin: 6px 0 0 18px; padding: 0; color: var(--muted-foreground, #aaa); font-size: 14px; }
+
+/* Hands-free status: a small live dot, a spinner while processing and a level meter. */
+.se-root .se-hands-free-status { display: flex; align-items: center; gap: 8px; }
+.se-root .se-hands-free-status::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted-foreground, #888); }
+.se-root .se-hf-listening::before { background: #4ade80; animation: se-hf-pulse 1.4s ease-in-out infinite; }
+.se-root .se-hf-recording::before { background: #f87171; animation: se-hf-pulse 0.8s ease-in-out infinite; }
+.se-root .se-hf-processing::before, .se-root .se-hf-speaking::before { background: transparent; border: 2px solid #60a5fa; border-top-color: transparent; animation: se-hf-spin 0.8s linear infinite; }
+.se-root .se-hf-error::before { background: #f87171; }
+.se-root .se-hf-paused::before { background: var(--muted-foreground, #888); }
+.se-root .se-level { height: 6px; margin: 4px 0 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
+.se-root .se-level-fill { height: 100%; width: 0; border-radius: 3px; background: #4ade80; transition: width 80ms linear; }
+@keyframes se-hf-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.8); } }
+@keyframes se-hf-spin { to { transform: rotate(360deg); } }

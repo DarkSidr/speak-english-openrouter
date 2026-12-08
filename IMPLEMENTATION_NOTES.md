@@ -374,3 +374,35 @@ audible.
   resolves so the screen does not stay busy (252 tests on Node 22 and Node 26).
 - Released as v0.4.3 through the tag workflow; the fix is a patch because the
   API, settings and data format are unchanged.
+
+## 0.4.4: hands-free no longer looks stuck in free conversation
+
+Two behaviours made hands-free appear frozen after it was enabled:
+
+1. `open()` in `hands-free.js` did `await context.resume()` before creating the
+   audio graph. Outside a user gesture (and depending on the platform's autoplay
+   policy) that promise can stay pending, so the microphone stream was open but
+   no processor existed: the screen showed no useful state and the model never
+   received a take. The graph is now created first and the context is resumed in
+   the background; any pointer down resumes it too, and a watchdog reports a
+   clear error if no audio frames arrive within 1.5 s.
+2. The detector used an initial noise floor of 0.002 with an absolute floor of
+   0.006. In a room whose background noise is above that absolute floor, the
+   first noisy frame could start a "take" that never ended (the floor was only
+   updated while quiet), so the plugin stayed in Recording until the 120 s
+   maximum instead of sending anything. The detector now calibrates on the
+   median of its first eight frames (about 0.3 s), sets the threshold from that
+   room estimate, and the absolute floor is 0.003. Speech is still detected above
+   a noisy room, and a quiet room does not trigger on digital silence.
+
+The conversation screen also makes the state visible: a coloured dot (green
+listening, red recording, spinner processing/speaking, grey paused), a live
+level meter fed by the detector, the text state, and a line saying that the take
+is sent after the configured silence. The indicator sits above the message list
+so it stays visible as the conversation grows, and the watchdog error tells the
+learner to press "Resume hands-free" and allow the microphone. Shadowing and
+Recall show the same dot and level.
+
+Tests: 253 on Node 22 and Node 26 (VAD calibration and floor tests added); CI
+green; headless Chrome with a fake microphone confirmed the level meter moves,
+the states change, and the manual path still works. Released as v0.4.4.
