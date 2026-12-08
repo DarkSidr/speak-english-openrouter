@@ -163,7 +163,7 @@ Verified in this working session, on the build that is in `release/`:
   and every backend operation through a fake host context and fake fetch.
 - `release/speak-english-openrouter-0.4.2.zip` contains only
   `speak-english-openrouter/dist/{manifest.json,main.js,backend.cjs,styles.css,LICENSE,FSRS-LICENSE.txt}`;
-  the `.sha256` verifies (`2070fc93…ce4e9` for the local build). The package
+  the `.sha256` verifies (`6e2c585f…92a438` for the local build). The package
   script is manifest-driven and uses `zip -X`. GitHub Actions rebuilds the
   archive on the runner and attaches its own `.sha256` to the GitHub Release;
   ZIP entries store file timestamps, so the bytes of a CI build can differ from
