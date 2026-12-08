@@ -111,6 +111,7 @@ module.exports = {
   '这个语音模型返回的音频格式无法保存和播放，请在设置里换一个支持 MP3 或 WAV 的模型。': 'This speech model returned an audio format that cannot be stored or played. Choose a model that supports MP3 or WAV in settings.',
   '这段录音没法转写。': 'This recording could not be transcribed.',
   '没有听到这句话，请靠近麦克风再说一遍。': 'The sentence was not heard. Move closer to the microphone and say it again.',
+  '录音里几乎没有声音（峰值 {peak}%）。请检查麦克风是否静音、是否选对了输入设备，靠近一点再说。': 'There is almost no sound in the recording (peak {peak}%). Check that the microphone is not muted and that the right input device is selected, then move closer and try again.',
   '连不上 {name}，请检查网络。': 'Could not reach {name}. Check your network.',
   '{name} 太久没有回应，请再试一次。': '{name} took too long to respond. Please try again.',
   '{name} 出错了，请稍后再试。': '{name} had an error. Try again later.',

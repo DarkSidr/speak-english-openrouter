@@ -17,6 +17,8 @@ const { checkKey } = require('./speech/connection.cjs');
 const { compareTranscript } = require('./speech/compare.cjs');
 const { loadAudioCatalog, findTtsModel, formatForModel, suggestedSetup } = require('./speech/catalog.cjs');
 const { userFacingError } = require('./speech-messages.cjs');
+const { SpeechError } = require('./speech/errors.cjs');
+const { recordingLevel } = require('./speech/wav.cjs');
 const { suggestQuestions, requireQuestion, addQuestions, removeQuestion, attachQuestionAudio } = require('./questions.cjs');
 const { recordListen, recordResponse } = require('./exercises.cjs');
 const { LANGUAGES, DEFAULT_TARGET } = require('./languages.cjs');
@@ -134,8 +136,17 @@ function createBackend(ctx, services = {}) {
   async function listenAndCompare(targetLanguage, { wavBase64, referenceText }) {
     const modelId = requireSttModel();
     const key = requireApiKey();
+    const wav = decodeWav(wavBase64);
+    const level = recordingLevel(wav);
+    const recording = level
+      ? { seconds: Math.round(level.seconds * 10) / 10, peakPercent: Math.round(level.peak * 1000) / 10 }
+      : null;
+    // A billed transcription of a muted or silent take only returns "no speech"; say that first.
+    if (recording && recording.peakPercent < 0.5) {
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`);
+    }
     const transcription = await transcribeAudio({
-      wav: decodeWav(wavBase64),
+      wav,
       modelId,
       language: LANGUAGES[targetLanguage].tts,
       key,
@@ -143,7 +154,7 @@ function createBackend(ctx, services = {}) {
       signal: ctx.signal,
     });
     const comparison = compareTranscript(referenceText, transcription.text, { spaced: LANGUAGES[targetLanguage].spaced });
-    return { ...comparison, sttModel: modelId, usage: transcription.usage ?? null };
+    return { comparison: { ...comparison, sttModel: modelId, usage: transcription.usage ?? null }, recording };
   }
 
   async function synthesizeSentence({ sentenceId, force }) {
@@ -204,9 +215,9 @@ function createBackend(ctx, services = {}) {
     const state = store.get();
     const sentence = requireSentence(state, sentenceId);
     const { targetLanguage } = requirePassage(state, sentence.passageId);
-    const comparison = await listenAndCompare(targetLanguage, { wavBase64, referenceText: sentence.target });
+    const { comparison, recording } = await listenAndCompare(targetLanguage, { wavBase64, referenceText: sentence.target });
     store.change(next => recordComparison(next, { attemptId, sentenceId, kind, comparison, now: Date.now() }));
-    return { comparison, state: view() };
+    return { comparison, recording, state: view() };
   }
 
   /** Transcribes a repetition from the listening diagnostic. Nothing is logged: the diagnostic keeps its own result. */
@@ -214,12 +225,14 @@ function createBackend(ctx, services = {}) {
     const state = store.get();
     const sentence = requireSentence(state, sentenceId);
     const { targetLanguage } = requirePassage(state, sentence.passageId);
-    return { comparison: await listenAndCompare(targetLanguage, { wavBase64, referenceText: sentence.target }) };
+    const { comparison, recording } = await listenAndCompare(targetLanguage, { wavBase64, referenceText: sentence.target });
+    return { comparison, recording };
   }
 
   /** The settings page's microphone test: transcribes a short English recording and compares it. Nothing is stored. */
   async function testTranscription({ wavBase64, referenceText }) {
-    return { comparison: await listenAndCompare(DEFAULT_TARGET, { wavBase64, referenceText: referenceText ?? MIC_TEST_SENTENCE }) };
+    const { comparison, recording } = await listenAndCompare(DEFAULT_TARGET, { wavBase64, referenceText: referenceText ?? MIC_TEST_SENTENCE });
+    return { comparison, recording };
   }
 
   /** The settings page's explicit paid voice test: a short phrase with the current voice. Not stored. */

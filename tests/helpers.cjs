@@ -30,7 +30,7 @@ function replay(recorded) {
 }
 
 /** Builds a PCM WAV file with the plain 44-byte header browsers and this plugin write. */
-function makeWav({ sampleRate = 16000, channels = 1, bitsPerSample = 16, seconds = 1, audioFormat = 1 } = {}) {
+function makeWav({ sampleRate = 16000, channels = 1, bitsPerSample = 16, seconds = 1, audioFormat = 1, amplitude = 0, frequency = 220 } = {}) {
   const dataBytes = Math.round(seconds * sampleRate) * channels * (bitsPerSample / 8);
   const bytes = new Uint8Array(44 + dataBytes);
   const view = new DataView(bytes.buffer);
@@ -41,6 +41,13 @@ function makeWav({ sampleRate = 16000, channels = 1, bitsPerSample = 16, seconds
   view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * channels * (bitsPerSample / 8), true);
   view.setUint16(32, channels * (bitsPerSample / 8), true); view.setUint16(34, bitsPerSample, true);
   tag(36, 'data'); view.setUint32(40, dataBytes, true);
+  if (amplitude > 0 && audioFormat === 1 && bitsPerSample === 16) {
+    const frames = Math.round(seconds * sampleRate);
+    for (let frame = 0; frame < frames; frame += 1) {
+      const value = Math.round(Math.sin(2 * Math.PI * frequency * frame / sampleRate) * amplitude * 32767);
+      for (let channel = 0; channel < channels; channel += 1) view.setInt16(44 + (frame * channels + channel) * 2, value, true);
+    }
+  }
   return bytes;
 }
 

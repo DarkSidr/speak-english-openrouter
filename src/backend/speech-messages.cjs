@@ -15,6 +15,7 @@ const MESSAGES = {
   'unsupported-format': mark('这个语音模型返回的音频格式无法保存和播放，请在设置里换一个支持 MP3 或 WAV 的模型。'),
   'bad-audio': mark('这段录音没法转写。'),
   'no-speech': mark('没有听到这句话，请靠近麦克风再说一遍。'),
+  'silent-recording': mark('录音里几乎没有声音（峰值 {peak}%）。请检查麦克风是否静音、是否选对了输入设备，靠近一点再说。'),
   unreachable: mark('连不上 {name}，请检查网络。'),
   timeout: mark('{name} 太久没有回应，请再试一次。'),
   'service-error': mark('{name} 出错了，请稍后再试。'),

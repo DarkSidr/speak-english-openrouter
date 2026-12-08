@@ -43,6 +43,35 @@ function withDuration(format, dataBytes) {
 }
 
 /**
+ * The loudness of a recorded WAV, 0..1: `peak` is the loudest sample and `rms`
+ * the root-mean-square of all samples. Used to tell a silent take (muted or
+ * wrong microphone) from real speech before a billed transcription request.
+ */
+function recordingLevel(bytes) {
+  const wav = describeWav(bytes);
+  if (!wav || wav.audioFormat !== PCM_FORMAT || wav.bitsPerSample !== 16) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let dataOffset = -1;
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const size = view.getUint32(offset + 4, true);
+    if (tagAt(bytes, offset) === 'data') { dataOffset = offset + 8; break; }
+    offset += 8 + size + (size % 2);
+  }
+  if (dataOffset < 0) return null;
+  const samples = Math.min(wav.dataBytes, bytes.length - dataOffset) / 2;
+  if (samples < 1) return null;
+  let peak = 0;
+  let sumSquares = 0;
+  for (let index = 0; index < samples; index += 1) {
+    const value = view.getInt16(dataOffset + index * 2, true) / 32768;
+    const magnitude = Math.abs(value);
+    if (magnitude > peak) peak = magnitude;
+    sumSquares += value * value;
+  }
+  return { seconds: wav.seconds, peak, rms: Math.sqrt(sumSquares / samples) };
+}
+
+/**
  * Says why a recording cannot be sent for transcription, or returns null when
  * it can. The plugin's recorder writes this format; the check keeps unusable
  * bytes from becoming a billed request.
@@ -59,4 +88,4 @@ function recordedWavProblem(bytes) {
   return null;
 }
 
-module.exports = { describeWav, recordedWavProblem, RECORDING_SAMPLE_RATE, RECORDING_MAX_SECONDS };
+module.exports = { describeWav, recordingLevel, recordedWavProblem, RECORDING_SAMPLE_RATE, RECORDING_MAX_SECONDS };

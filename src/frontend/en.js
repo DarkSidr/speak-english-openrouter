@@ -317,6 +317,7 @@ export const EN = {
   '语音（OpenRouter）': 'Speech (OpenRouter)',
   '练习': 'Practice',
   '粘贴密钥': 'Paste the key',
+  '已录音 {seconds} 秒，峰值 {peak}%。': 'Recorded {seconds} s, peak level {peak}%.',
   '保存后输入框会清空，密钥不会回显；用下面的「检查密钥」验证它是否有效。': 'The field clears after saving and the key is never shown again; use "Check the key" below to verify it.',
   '已设置': 'Set',
   '未设置': 'Not set',

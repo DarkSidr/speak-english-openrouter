@@ -387,11 +387,12 @@ function speechSection(env, parent) {
       const { wav } = await recordWavFor(MIC_TEST_MS, env.signal);
       if (env.signal.aborted) return;
       testsResult.replaceChildren(el('p', 'se-muted', t('录音完成，正在转写…')));
-      const { comparison } = await env.ctx.call('test-transcription', { wavBase64: toBase64(wav), referenceText: MIC_TEST_SENTENCE });
+      const { comparison, recording } = await env.ctx.call('test-transcription', { wavBase64: toBase64(wav), referenceText: MIC_TEST_SENTENCE });
       if (env.signal.aborted) return;
       const result = el('div', 'se-result');
       renderComparison(result, comparison, 'en-US');
-      testsResult.replaceChildren(result);
+      const level = recording ? el('p', 'se-muted', t('已录音 {seconds} 秒，峰值 {peak}%。', { seconds: recording.seconds, peak: recording.peakPercent })) : '';
+      testsResult.replaceChildren(level, result);
     } catch (cause) {
       testsResult.replaceChildren();
       env.error.show(cause);

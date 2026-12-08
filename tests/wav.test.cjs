@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { describeWav, recordedWavProblem, RECORDING_MAX_SECONDS } = require('../src/backend/speech/wav.cjs');
+const { describeWav, recordingLevel, recordedWavProblem, RECORDING_MAX_SECONDS } = require('../src/backend/speech/wav.cjs');
 const { fixtureBytes, makeWav } = require('./helpers.cjs');
 
 const accepted = bytes => assert.equal(recordedWavProblem(bytes), null);
@@ -27,6 +27,15 @@ test('describeWav returns null for anything that is not a readable WAV', () => {
   for (const bytes of [null, new Uint8Array(0), new TextEncoder().encode('RIFF'), new TextEncoder().encode('not a wave file at all')]) {
     assert.equal(describeWav(bytes), null);
   }
+});
+
+test('recordingLevel tells a silent take from a spoken one', () => {
+  assert.deepEqual(recordingLevel(makeWav({ seconds: 1 })), { seconds: 1, peak: 0, rms: 0 });
+  const tone = recordingLevel(makeWav({ seconds: 2, amplitude: 0.5 }));
+  assert.equal(tone.seconds, 2);
+  assert.ok(Math.abs(tone.peak - 0.5) < 0.001, `peak ${tone.peak}`);
+  assert.ok(Math.abs(tone.rms - 0.3536) < 0.001, `rms ${tone.rms}`);
+  assert.equal(recordingLevel(new TextEncoder().encode('not a wav')), null);
 });
 
 test('recordedWavProblem accepts 16 kHz mono 16-bit PCM up to the limit', () => {

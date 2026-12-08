@@ -312,6 +312,18 @@ test('a transcription with no speech is reported as no-speech and records no att
   assert.equal(storedState(backend).attempts.length, 0);
 });
 
+test('a silent take is reported before a billed transcription request', async t => {
+  const backend = harness(t);
+  await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
+  await speechSetup(backend);
+  const { state } = await confirmedPassage(backend);
+  const sentenceId = state.passages[0].sentences[0].id;
+  const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(3), sentenceId, kind: 'shadow', wavBase64: silent }), /几乎没有声音/);
+  assert.equal(sttRequests(backend).length, 0, 'no paid request for a silent take');
+  assert.equal(storedState(backend).attempts.length, 0);
+});
+
 test('deleting a passage removes its audio files', async t => {
   const backend = harness(t);
   await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
