@@ -25,7 +25,9 @@ function secretRow(env, parent, name, label, after) {
   heading.append(el('span', 'se-label', label), status);
   const controls = el('div', 'se-actions');
   controls.append(input);
-  row.append(heading, controls);
+  // The stored value is never sent back to the page, so the field is empty even when a key is set.
+  const hint = el('p', 'se-muted se-secret-hint', t('保存后输入框会清空，密钥不会回显；用下面的「检查密钥」验证它是否有效。'));
+  row.append(heading, controls, hint);
   parent.append(row);
   env.ui.button(controls, t('保存'), env.guarded(async () => {
     env.apply(await env.ctx.call('set-secret', { name, value: input.value }));

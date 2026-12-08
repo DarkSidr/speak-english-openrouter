@@ -114,7 +114,9 @@ Open the plugin's settings page:
 
 1. **OpenRouter API key.** Paste it and press Save. The key is stored only in the
    plugin's own data folder (`data/secrets.json`, owner-only `0600`), never in
-   the browser's `localStorage`, and it is only read by the plugin backend.
+   the browser's `localStorage`, and it is only read by the plugin backend. The
+   field clears after saving and the key is never shown again; the status next
+   to the label says "Set". Use **Check key** to verify it.
 2. **Speech synthesis (TTS).** Wait for the public model catalog to load (46 TTS
    models at the time of writing), pick a model that can return `mp3` or `wav`,
    then pick one of that model's own voices. Models that only return headerless
