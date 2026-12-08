@@ -1,20 +1,13 @@
 import { el, errorLine } from './dom.js';
 import { createTakeRecorder } from './take-recorder.js';
 import { createHandsFree } from './hands-free.js';
+import { createAnswerPlayer } from './answer-player.js';
 import { blobToWav } from './recorder.js';
 import { toBase64 } from './wav.js';
 import { t } from './i18n.js';
 
 const TAKE_LIMIT_MS = 30_000;
 const HISTORY_TURNS = 10;
-
-/** Plays one base64 answer once; stops when the screen goes away. The browser may refuse to autoplay, which is fine. */
-function playAudio(base64, mime, signal) {
-  const audio = new Audio(`data:${mime};base64,${base64}`);
-  const stop = () => { audio.pause(); audio.removeAttribute('src'); };
-  signal.addEventListener('abort', stop, { once: true });
-  return audio.play().catch(() => {});
-}
 
 /**
  * Free conversation: push to talk, the recording is transcribed, the text model
@@ -23,6 +16,7 @@ function playAudio(base64, mime, signal) {
  */
 export function conversationScreen(app, root, signal) {
   const turns = [];
+  const answers = createAnswerPlayer(signal);
   let busy = false;
   let userPaused = false;
 
@@ -53,7 +47,7 @@ export function conversationScreen(app, root, signal) {
     if (turn.audio) {
       const controls = el('div', 'se-actions');
       box.append(controls);
-      app.ui.button(controls, t('▶ 再听一遍'), () => void playAudio(turn.audio.base64, turn.audio.mime, signal), signal, { variant: 'ghost' });
+      app.ui.button(controls, t('▶ 再听一遍'), () => void answers.play(turn.audio.base64, turn.audio.mime), signal, { variant: 'ghost' });
     }
     if (turn.corrections?.length > 0) {
       const fixes = el('ul', 'se-corrections');
@@ -101,14 +95,19 @@ export function conversationScreen(app, root, signal) {
     }
   }
 
-  /** Plays the model's answer; the microphone does not listen while the plugin speaks. */
+  /**
+   * Plays the model's answer. The microphone does not listen while the plugin
+   * speaks, and listening resumes only after playback has finished: awaiting the
+   * start of the sound (as the old helper did) made the detector hear the answer
+   * itself and send it back as another turn.
+   */
   async function playReply(audio) {
-    if (!handsFree || handsFreeFailed) return;
-    handsFree.pause('speaking');
+    const listeningPaused = Boolean(handsFree) && !handsFreeFailed;
+    if (listeningPaused) handsFree.pause('speaking');
     try {
-      await playAudio(audio.base64, audio.mime, signal);
+      await answers.play(audio.base64, audio.mime);
     } finally {
-      if (!signal.aborted && !userPaused) handsFree.resume();
+      if (listeningPaused && !signal.aborted && !userPaused) handsFree.resume();
     }
   }
 
@@ -194,6 +193,7 @@ export function conversationScreen(app, root, signal) {
   /** The end screen: how many turns were spoken and the collected corrections. */
   function summary() {
     recorder.cancel();
+    answers.stop();
     handsFree?.stop();
     const fixes = turns.flatMap(turn => turn.corrections ?? []);
     root.replaceChildren();

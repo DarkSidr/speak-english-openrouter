@@ -350,3 +350,27 @@ unchanged; hands-free is an optional layer that produces the same
   and that the manual Record button still works with hands-free off. No paid
   call is needed by the feature itself; the smoke test used an invalid key and
   only a rejected request (the microphone and detector are local).
+
+## 0.4.3: free conversation no longer hears its own answer
+
+The hands-free conversation could produce a second, unrelated answer. The cause
+was the conversation screen's old `playAudio` helper: it returned
+`audio.play()`, which resolves when playback *starts*. `playReply` therefore
+resumed the hands-free detector while the answer was still coming out of the
+speakers; with speakers (or imperfect echo cancellation) the detector heard that
+answer, sent it to STT, and the model answered the transcribed plugin audio —
+often while the first answer was still playing, so two different phrases were
+audible.
+
+- New `src/frontend/answer-player.js`: plays one answer at a time and resolves
+  only on `ended`/`error`/stop/abort. Starting a second answer stops the first
+  and resolves its promise; aborting the screen stops and resolves it as well.
+- The conversation screen uses it for both the automatic answer and the
+  "Play again" button, so listening resumes only after the plugin has stopped
+  speaking, and two answers can never overlap. The screen stays `busy` for the
+  whole answer now, so the manual recorder is disabled while the model speaks.
+- `tests/answer-player.test.cjs` covers: the promise waits for the end, a new
+  answer stops the old one, abort stops and resolves, and a refused autoplay
+  resolves so the screen does not stay busy (252 tests on Node 22 and Node 26).
+- Released as v0.4.3 through the tag workflow; the fix is a patch because the
+  API, settings and data format are unchanged.

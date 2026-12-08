@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.2.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.3.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains
@@ -329,7 +329,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 248 tests, node:test, no network and no paid calls
+npm test          # 252 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
