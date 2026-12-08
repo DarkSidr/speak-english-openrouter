@@ -54,6 +54,7 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
   let framesSinceStart = 0;
   let watchdog = null;
   let lastLevelAt = 0;
+  let armAt = 0;
 
   const report = next => {
     if (state === next) return;
@@ -113,8 +114,27 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
     }
   }
 
+  function armWatchdog() {
+    if (watchdog !== null) clearTimeout(watchdog);
+    framesSinceStart = 0;
+    armAt = performance.now() + 300;
+    watchdog = setTimeout(() => {
+      watchdog = null;
+      // Only a listening microphone can be silent: during playback, processing
+      // or a pause no frames are expected and the user must not see an error.
+      if (closed || state !== 'listening' || framesSinceStart > 0) return;
+      const silent = new Error(t('麦克风没有声音。请点“继续免提”并允许麦克风。'));
+      silent.code = 'silent-microphone';
+      report('error');
+      onError?.(silent);
+    }, 1500);
+  }
+
   function handleAudio(event) {
     if (closed || state !== 'listening' && state !== 'recording') return;
+    // Skip the first frames after resuming: a speaker tail or a click must not
+    // become a take, and this also gives the context time to start running.
+    if (performance.now() < armAt) return;
     framesSinceStart += 1;
     if (watchdog !== null) {
       clearTimeout(watchdog);
@@ -193,15 +213,9 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       sensitivity: settings.vadSensitivity,
     });
     frameCounter = 0;
-    framesSinceStart = 0;
     clearBuffers();
     report('listening');
-    watchdog = setTimeout(() => {
-      watchdog = null;
-      if (closed || framesSinceStart > 0) return;
-      report('error');
-      onError?.(new Error(t('麦克风没有声音。请点“继续免提”并允许麦克风。')));
-    }, 1500);
+    armWatchdog();
   }
 
   function release() {
@@ -253,6 +267,10 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
     /** Stops feeding the detector. `next` is what the status should say meanwhile ('speaking', 'processing', 'paused'). */
     pause(next = 'paused') {
       if (closed) return;
+      if (watchdog !== null) {
+        clearTimeout(watchdog);
+        watchdog = null;
+      }
       clearBuffers();
       detector?.pause();
       onLevel?.(0);
@@ -265,6 +283,7 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       resumeContext();
       detector?.resume();
       report('listening');
+      armWatchdog();
     },
     /** Sends the take being recorded now, even if it is shorter than the minimum speech duration. */
     forceSend() {

@@ -78,7 +78,7 @@ transcription are paid calls.
    `.sha256` file (optional):
 
    ```sh
-   shasum -a 256 -c speak-english-openrouter-0.4.4.zip.sha256
+   shasum -a 256 -c speak-english-openrouter-0.4.5.zip.sha256
    ```
 
 2. Unzip it into the LearnHarness plugin folder. The ZIP contains
@@ -236,9 +236,10 @@ credit**.
 - **States** are shown above the controls with a live dot, a level meter and
   the text: Listening, Recording, Processing, Speaking, Paused, Error. If the
   microphone sends no audio at all (permission or suspended audio context), the
-  screen says so instead of waiting silently; the first frames calibrate the
-  room noise, so a fan or an air conditioner is not mistaken for one endless
-  take.
+  screen says so instead of waiting silently; that warning only appears while
+  the plugin is actually listening, never while it plays its own audio. The
+  first frames calibrate the room noise, so a fan or an air conditioner is not
+  mistaken for one endless take.
 - **Controls:** *Pause/Resume hands-free*, *Send now* (submit the take being
   recorded), *Discard this recording*. The manual Record button (or Space in
   Recall) keeps working; it pauses the hands-free listener while recording.

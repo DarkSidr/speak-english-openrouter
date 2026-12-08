@@ -406,3 +406,23 @@ Recall show the same dot and level.
 Tests: 253 on Node 22 and Node 26 (VAD calibration and floor tests added); CI
 green; headless Chrome with a fake microphone confirmed the level meter moves,
 the states change, and the manual path still works. Released as v0.4.4.
+
+## 0.4.5: the microphone error no longer appears while the plugin is speaking
+
+The 1.5 s no-audio watchdog was armed when the hands-free microphone opened,
+but Shadowing pauses the detector to play the reference audio. No frames are
+processed while paused, so the watchdog counted that pause as a dead microphone
+and showed "The microphone is not sending audio yet" immediately after opening
+the exercise, even when the learner had done nothing.
+
+- The watchdog now runs only while the state is `listening`. It is cleared on
+  `pause()` (playing, processing) and re-armed on `resume()` (after the reference
+  audio, after an answer), so playback time is never counted as silence.
+- `resume()` also ignores the first 300 ms of frames; a speaker tail or a click
+  cannot start a take, and the audio context gets time to run.
+- The error carries `code: 'silent-microphone'`; the screens clear it once real
+  audio frames arrive, so a transient problem does not leave a stale red line.
+- Verified with headless Chrome: opening Shadowing with a playing reference
+  shows `playing -> listening` and no error; with `audioprocess` disabled the
+  watchdog still reports the dead microphone; `npm test` is 253 on Node 22 and
+  Node 26. Released as v0.4.5.

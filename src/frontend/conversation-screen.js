@@ -129,16 +129,24 @@ export function conversationScreen(app, root, signal) {
     settings: app.state.settings,
     onState: state => renderHandsFreeState(state),
     onUtterance: taken => void send(taken),
-    onError: cause => error.show(cause),
+    onError: cause => {
+      if (cause?.code === 'silent-microphone') silentMicrophone = true;
+      error.show(cause);
+    },
     onLevel: value => { handsFreeFill.style.width = `${Math.round(value * 100)}%`; },
   }) : null;
   let handsFreeFailed = false;
+  let silentMicrophone = false;
   let pauseButton = null;
   let forceSendButton = null;
   let cancelTakeButton = null;
 
   function renderHandsFreeState(state) {
     if (!handsFree) return;
+    if (state === 'listening' && silentMicrophone) {
+      silentMicrophone = false;
+      error.clear();
+    }
     handsFreeStatus.className = `se-status se-hands-free-status se-hf-${state}`;
     if (state !== 'listening' && state !== 'recording') handsFreeFill.style.width = '0%';
     handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说一句…')

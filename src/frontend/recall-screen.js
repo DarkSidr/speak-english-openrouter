@@ -54,9 +54,13 @@ export function recallScreen(app, root, signal, { passageId }) {
     settings: app.state.settings,
     onState: state => renderHandsFreeState(state),
     onUtterance: taken => { if (card?.side === 'front') { card.taken = taken; card.speakMs = taken.speakMs; showBack(); } },
-    onError: cause => error.show(cause),
+    onError: cause => {
+      if (cause?.code === 'silent-microphone') silentMicrophone = true;
+      error.show(cause);
+    },
   }) : null;
   let handsFreeFailed = false;
+  let silentMicrophone = false;
 
   function handsFreeText(state) {
     return state === 'listening' ? t('免提：正在听，请说这句话…')
@@ -68,6 +72,10 @@ export function recallScreen(app, root, signal, { passageId }) {
 
   function renderHandsFreeState(state) {
     if (!frontUi) return;
+    if (state === 'listening' && silentMicrophone) {
+      silentMicrophone = false;
+      error.clear();
+    }
     frontUi.status.className = `se-status se-hands-free-status se-hf-${state}`;
     frontUi.status.textContent = handsFreeText(state);
     frontUi.toggle.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
