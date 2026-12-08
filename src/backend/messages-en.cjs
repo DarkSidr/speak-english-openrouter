@@ -3,6 +3,7 @@
 // English messages, keyed by the Chinese text used in the code, with the same {placeholders}.
 module.exports = {
   // Tasks given to the model
+  '发音提示': 'Pronunciation hint',
   '翻译': 'The translation',
   '讲解': 'The explanation',
   '生成问句': 'Generating questions',

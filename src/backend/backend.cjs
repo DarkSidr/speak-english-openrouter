@@ -6,6 +6,7 @@ const { openSecrets } = require('./secrets.cjs');
 const { openAudioFiles } = require('./audio-files.cjs');
 const { applySettingsPatch } = require('./settings.cjs');
 const { translatePassage } = require('./translate.cjs');
+const { requestHint } = require('./pronunciation-hint.cjs');
 const { checkConfirmedPassage, addPassage, removePassage, attachAudio, addReading, clientView } = require('./passages.cjs');
 const { requireSentence, requirePassage } = require('./records.cjs');
 const { recordComparison, judgeRecall } = require('./attempts.cjs');
@@ -242,6 +243,17 @@ function createBackend(ctx, services = {}) {
     return { base64: Buffer.from(audio.bytes).toString('base64'), mime: audio.mime, seconds: audio.seconds, modelId, voice };
   }
 
+  /** Generates the IPA and stress hint for one sentence with the text model and keeps it with the sentence. */
+  async function pronunciationHint({ sentenceId, force }) {
+    const state = store.get();
+    const sentence = requireSentence(state, sentenceId);
+    if (sentence.pronunciationHint && !force) return { hint: sentence.pronunciationHint };
+    const { targetLanguage } = requirePassage(state, sentence.passageId);
+    const hint = await requestHint({ inference: ctx.inference, settings: settings(), sentence, targetLanguage, signal: ctx.signal });
+    store.change(next => { next.sentences[sentenceId].pronunciationHint = hint; });
+    return { hint };
+  }
+
   /** Remembers the lesson the frontend has just started for a passage, so that the lesson's agents get the passage. */
   function startLesson({ passageId, chatId }) {
     if (!lessonAvailable) throw new Error(t('这个版本的 LearnHarness 不能把段落交给老师，请更新应用。'));
@@ -300,6 +312,7 @@ function createBackend(ctx, services = {}) {
     'test-connection': async () => ({ key: await checkKey({ key: requireApiKey(), fetchImpl, signal: ctx.signal }) }),
     'test-voice': testVoice,
     'test-transcription': testTranscription,
+    'pronunciation-hint': pronunciationHint,
     'save-settings': patch => { store.change(state => { state.settings = applySettingsPatch(state.settings, patch); }); return view(); },
     'set-secret': ({ name, value }) => { secrets.set(name, value); return view(); },
     'clear-secret': ({ name }) => { secrets.clear(name); return view(); },

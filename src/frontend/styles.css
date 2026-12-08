@@ -115,3 +115,8 @@
 .se-root .se-key-result:empty { display: none; }
 .se-root .se-test-result { margin-top: 8px; }
 .se-root .se-note { font-size: 12px; margin-top: 6px; }
+
+.se-root .se-hint { margin: 4px 0 2px; }
+.se-root .se-hint-box { border-left: 2px solid var(--border, #444); padding: 4px 0 4px 10px; margin: 6px 0; }
+.se-root .se-ipa { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; margin: 4px 0; }
+.se-root .se-stress { font-size: 15px; margin: 2px 0 4px; }

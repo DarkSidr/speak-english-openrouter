@@ -1,4 +1,4 @@
-import { el, errorLine } from './dom.js';
+import { el, errorLine, lifetime } from './dom.js';
 import { appendWithKey } from './labels.js';
 import { blobToWav } from './recorder.js';
 import { createBlobPlayer, createSentencePlayer, playOrStop, slowToggle } from './sentence-player.js';
@@ -21,6 +21,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
   let index = 0;
   let take = null;
   let turn = 0;
+  let hintScope = lifetime(signal);
 
   const header = el('div', 'se-header');
   app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
@@ -33,8 +34,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
   const listen = el('div', 'se-actions');
   const status = el('p', 'se-status');
   const result = el('div', 'se-result');
+  const hint = el('div', 'se-hint');
   const after = el('div', 'se-actions');
-  card.append(meaning, spoken, listen, status, result);
+  card.append(meaning, spoken, hint, listen, status, result);
   root.append(header, card);
   const error = errorLine(root);
   root.append(after, el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。')));
@@ -85,6 +87,40 @@ export function shadowScreen(app, root, signal, { passageId }) {
     return recorder.start(takeLimitMs(sentences[index]));
   }
 
+  function renderHint() {
+    hintScope.abort();
+    hintScope = lifetime(signal);
+    const sentence = sentences[index];
+    hint.replaceChildren();
+    const stored = sentence.pronunciationHint;
+    if (stored) {
+      const box = el('div', 'se-hint-box');
+      box.append(el('p', 'se-label', t('发音提示（IPA）')));
+      box.append(el('p', 'se-ipa', stored.ipa));
+      box.append(el('p', 'se-stress', stored.stress));
+      if (stored.tip) box.append(el('p', 'se-muted', stored.tip));
+      hint.append(box);
+      app.ui.button(hint, t('重新生成发音提示（AI）'), () => void loadHint(true), hintScope.signal, { variant: 'ghost' });
+      return;
+    }
+    app.ui.button(hint, t('显示发音提示（IPA）'), () => void loadHint(false), hintScope.signal, { variant: 'ghost' });
+  }
+
+  async function loadHint(force) {
+    const sentence = sentences[index];
+    hint.replaceChildren(el('p', 'se-muted', t('正在生成发音提示…')));
+    try {
+      const { hint: next } = await app.call('pronunciation-hint', { sentenceId: sentence.id, force });
+      if (signal.aborted) return;
+      sentence.pronunciationHint = next;
+      renderHint();
+    } catch (cause) {
+      if (signal.aborted) return;
+      hint.replaceChildren();
+      error.show(cause);
+    }
+  }
+
   function show(next) {
     recorder.cancel();
     recordButton.update({ label: t('● 开始录音') });
@@ -96,6 +132,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
     meaning.textContent = sentence.native;
     spoken.replaceChildren();
     appendWithKey(spoken, sentence.target, sentence.keyExpression);
+    renderHint();
     status.textContent = sentence.audio ? '' : t('这一句还没有语音，可以先回段落页合成。');
     result.replaceChildren();
     error.clear();
