@@ -6,7 +6,10 @@ const { extractJson, cleanText } = require('../model-reply.cjs');
 
 const FEEDBACK_PATH = '/chat/completions';
 const FEEDBACK_TIMEOUT_MS = 60_000;
-const FEEDBACK_MAX_TOKENS = 600;
+// Reasoning is billed inside this budget too: qwen omni spends a few hundred
+// tokens thinking before it writes the JSON, and a 600-token cap cut the answer
+// off, which read as "no usable feedback". The cap is a ceiling, not a cost.
+const FEEDBACK_MAX_TOKENS = 2000;
 const MAX_WORDS = 5;
 const ISSUES = new Set(['vowel', 'consonant', 'stress', 'linking', 'word']);
 
@@ -36,8 +39,10 @@ function replyContent(body) {
 }
 
 function scoreOf(value) {
-  if (!finite(value)) return null;
-  return Math.max(0, Math.min(100, Math.round(value)));
+  // Some models write "82" instead of 82; that is still a usable estimate.
+  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (!finite(number)) return null;
+  return Math.max(0, Math.min(100, Math.round(number)));
 }
 
 function parseWords(value) {
@@ -61,6 +66,9 @@ function parseWords(value) {
  * Throws a SpeechError when the reply is not usable feedback.
  */
 function parseFeedback(body) {
+  if (body?.choices?.[0]?.finish_reason === 'length') {
+    throw new SpeechError(SERVICE, 'service-error', 'OpenRouter cut the pronunciation feedback off at the output limit');
+  }
   let reply;
   try {
     reply = extractJson(replyContent(body));

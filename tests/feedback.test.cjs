@@ -47,6 +47,19 @@ test('a reply without the three estimates is refused', () => {
   assert.throws(() => parseFeedback(bodyWith('not json')), /OpenRouter/);
 });
 
+test('estimates written as numeric strings are still read', () => {
+  const feedback = parseFeedback(bodyWith('{"accuracy": "82", "fluency": "64.4", "completeness": "100", "summary": "ok", "words": []}'));
+  assert.deepEqual(
+    { accuracy: feedback.accuracy, fluency: feedback.fluency, completeness: feedback.completeness },
+    { accuracy: 82, fluency: 64, completeness: 100 },
+  );
+});
+
+test('a reply cut off at the output limit is refused with a clear reason', () => {
+  const cutOff = { choices: [{ finish_reason: 'length', message: { content: '{"accuracy": 5, "words": [{"word": "run' } }] };
+  assert.throws(() => parseFeedback(cutOff), /output limit/);
+});
+
 test('a feedback request sends the recording as audio input and asks for JSON', async () => {
   const { fetchImpl, calls } = fakeFetchRoutes([
     [FEEDBACK_PATH, { body: bodyWith(JSON.stringify({ accuracy: 90, fluency: 80, completeness: 100, summary: 'Good.', words: [] })), contentType: 'application/json' }],
