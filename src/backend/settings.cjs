@@ -26,6 +26,8 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * vadMaxMs               longest hands-free take, in milliseconds
  * vadPreRollMs           audio kept from before the detected speech start, in milliseconds
  * autoFeedback           run the pronunciation analysis automatically after every scored shadowing take
+ * localAssessment        use OpenPronounce on this computer for pronunciation scores
+ * localAssessmentUrl     where the local OpenPronounce service listens; loopback only
  */
 const defaultSettings = () => ({
   nativeLanguage: DEFAULT_NATIVE,
@@ -51,6 +53,8 @@ const defaultSettings = () => ({
   vadMaxMs: 120000,
   vadPreRollMs: 300,
   autoFeedback: false,
+  localAssessment: false,
+  localAssessmentUrl: 'http://127.0.0.1:8765',
 });
 
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -62,6 +66,8 @@ const isOptional = (value, check) => value === '' || check(value);
 
 const CEFR_LEVELS = Object.freeze(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 const VAD_SENSITIVITIES = Object.freeze(['low', 'medium', 'high']);
+// The audio leaves the plugin only to this service, so it must stay on this machine.
+const LOCAL_URL = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d{2,5}(?:\/[A-Za-z0-9._~/-]*)?$/;
 
 const RULES = {
   nativeLanguage: [isLanguage, mark('This language is not supported.')],
@@ -87,6 +93,8 @@ const RULES = {
   vadMaxMs: [value => wholeInRange(value, 10000, 300000), mark('The maximum recording duration must be between 10 and 300 seconds.')],
   vadPreRollMs: [value => wholeInRange(value, 0, 2000), mark('The pre-roll buffer must be a whole number from 0 to 2000 ms.')],
   autoFeedback: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
+  localAssessment: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
+  localAssessmentUrl: [value => typeof value === 'string' && LOCAL_URL.test(value.trim()), mark('The local assessment URL must be a loopback http:// URL with a port, such as http://127.0.0.1:8765.')],
 };
 
 /**

@@ -5,3 +5,7 @@ node_modules/
 
 # Local notes, never committed
 /TODO.md
+
+# Python bytecode
+__pycache__/
+*.pyc

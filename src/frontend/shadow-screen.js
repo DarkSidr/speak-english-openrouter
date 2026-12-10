@@ -5,6 +5,7 @@ import { createBlobPlayer, createSentencePlayer, playOrStop, slowToggle } from '
 import { createTakeRecorder, takeLimitMs } from './take-recorder.js';
 import { createHandsFree } from './hands-free.js';
 import { renderComparison } from './assessment-view.js';
+import { renderLocalAssessment } from './local-assessment-view.js';
 import { toBase64 } from './wav.js';
 import { shouldAnalyseAutomatically } from './feedback-policy.js';
 import { t } from './i18n.js';
@@ -25,6 +26,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
   let turn = 0;
   let hintScope = lifetime(signal);
   let feedbackScope = lifetime(signal);
+  let localScope = lifetime(signal);
   let lastWavBase64 = null;
 
   const header = el('div', 'se-header');
@@ -48,8 +50,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
   const result = el('div', 'se-result');
   const hint = el('div', 'se-hint');
   const aiFeedback = el('div', 'se-ai-feedback');
+  const localFeedback = el('div', 'se-local');
   const after = el('div', 'se-actions');
-  card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeLevel, handsFreeControls, status, result, aiFeedback);
+  card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeLevel, handsFreeControls, status, result, aiFeedback, localFeedback);
   root.append(header, card);
   const error = errorLine(root);
   const keyboardHint = el('p', 'se-muted', t('Press Space to start recording, and again when you have finished.'));
@@ -188,6 +191,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
     result.replaceChildren();
     feedbackScope.abort();
     aiFeedback.replaceChildren();
+    localScope.abort();
+    localScope = lifetime(signal);
+    localFeedback.replaceChildren();
     lastWavBase64 = null;
     turn += 1;
     return recorder.start(takeLimitMs(sentences[index]));
@@ -197,6 +203,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
     feedbackScope.abort();
     feedbackScope = lifetime(signal);
     aiFeedback.replaceChildren();
+    renderLocalAction(sentence);
     if (app.state.settings.feedbackModel === '' || lastWavBase64 === null) return;
     // Paid: either the learner opted into automatic analysis, or they confirm with a second click.
     if (shouldAnalyseAutomatically(app.state.settings, lastWavBase64)) {
@@ -204,6 +211,28 @@ export function shadowScreen(app, root, signal, { passageId }) {
       return;
     }
     app.ui.confirmButton(aiFeedback, t('Analyse pronunciation (AI, costs credit)'), () => void analyzePronunciation(sentence), feedbackScope.signal, { variant: 'ghost' });
+  }
+
+  function renderLocalAction(sentence) {
+    localScope.abort();
+    localScope = lifetime(signal);
+    localFeedback.replaceChildren();
+    if (!app.state.settings.localAssessment || lastWavBase64 === null) return;
+    app.ui.button(localFeedback, t('Assess locally (free)'), () => void assessLocally(sentence), localScope.signal, { variant: 'ghost' });
+  }
+
+  async function assessLocally(sentence) {
+    const mine = turn;
+    localFeedback.replaceChildren(el('p', 'se-muted', t('Assessing with OpenPronounce…')));
+    try {
+      const { assessment } = await app.call('local-pronunciation-assessment', { text: sentence.target, language: passage.targetLanguage, wavBase64: lastWavBase64 });
+      if (signal.aborted || mine !== turn) return;
+      renderLocalAssessment(localFeedback, assessment);
+    } catch (cause) {
+      if (signal.aborted || mine !== turn) return;
+      localFeedback.replaceChildren();
+      error.show(cause);
+    }
   }
 
   async function analyzePronunciation(sentence) {
@@ -292,7 +321,10 @@ export function shadowScreen(app, root, signal, { passageId }) {
     spoken.replaceChildren();
     appendWithKey(spoken, sentence.target, sentence.keyExpression);
     feedbackScope.abort();
+    localScope.abort();
+    localScope = lifetime(signal);
     aiFeedback.replaceChildren();
+    localFeedback.replaceChildren();
     lastWavBase64 = null;
     renderHint();
     status.textContent = sentence.audio ? '' : t('This sentence has no audio yet. You can synthesize it on the passage page.');

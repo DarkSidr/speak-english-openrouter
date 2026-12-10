@@ -1,6 +1,7 @@
 import { el, errorLine, lifetime } from './dom.js';
 import { passageDate } from './labels.js';
 import { renderComparison } from './assessment-view.js';
+import { renderLocalAssessment } from './local-assessment-view.js';
 import { createTakeRecorder } from './take-recorder.js';
 import { createBlobPlayer } from './sentence-player.js';
 import { createAnswerPlayer } from './answer-player.js';
@@ -92,6 +93,8 @@ export function readCheckScreen(app, root, signal) {
   let busy = false;
   let exampleBusy = false;
   let lastExample = null;
+  let lastWavBase64 = null;
+  let localScope = lifetime(signal);
   let ticker = null;
   // The history's buttons are rebuilt after every check; the previous ones are disposed with this scope.
   let historyScope = lifetime(signal);
@@ -222,11 +225,13 @@ export function readCheckScreen(app, root, signal) {
       const { wav } = await blobToWav(taken.blob);
       if (signal.aborted) return;
       status.textContent = t('Transcribing and analysing… every part of this costs credit.');
-      const { record, state } = await app.call('score-read-check', { text: value, language: language(), wavBase64: toBase64(wav) });
+      lastWavBase64 = toBase64(wav);
+      const { record, state } = await app.call('score-read-check', { text: value, language: language(), wavBase64: lastWavBase64 });
       if (signal.aborted) return;
       app.setState(state);
       status.textContent = '';
       renderCheck(result, record);
+      renderLocalAction(record);
       renderHistory();
     } catch (cause) {
       if (signal.aborted) return;
@@ -270,6 +275,10 @@ export function readCheckScreen(app, root, signal) {
     if (text.value.trim() === '') { error.show(new Error(t('Paste or type the text to read aloud first.'))); return; }
     error.clear();
     result.replaceChildren();
+    localScope.abort();
+    localScope = lifetime(signal);
+    localResult.replaceChildren();
+    lastWavBase64 = null;
     ownTakes.stop();
     examplePlayer.stop();
     return recorder.start(MAX_CHECK_MS);
@@ -282,6 +291,25 @@ export function readCheckScreen(app, root, signal) {
     catch (cause) { if (!signal.aborted) error.show(cause); }
   }, signal, { disabled: true });
   const exampleButton = app.ui.button(actions, t('▶ Example (AI voice)'), () => void playExample(), signal, { variant: 'ghost' });
+
+  function renderLocalAction(record) {
+    localScope.abort();
+    localScope = lifetime(signal);
+    localResult.replaceChildren();
+    if (!app.state.settings.localAssessment || lastWavBase64 === null) return;
+    app.ui.button(localResult, t('Assess locally (free)'), async () => {
+      localResult.replaceChildren(el('p', 'se-muted', t('Assessing with OpenPronounce…')));
+      try {
+        const { assessment } = await app.call('local-pronunciation-assessment', { text: record.text, language: record.language, wavBase64: lastWavBase64 });
+        if (signal.aborted) return;
+        renderLocalAssessment(localResult, assessment);
+      } catch (cause) {
+        if (signal.aborted) return;
+        localResult.replaceChildren();
+        error.show(cause);
+      }
+    }, localScope.signal, { variant: 'ghost' });
+  }
 
   function renderHistory() {
     historyScope.abort();

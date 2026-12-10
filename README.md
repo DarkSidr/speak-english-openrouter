@@ -210,6 +210,52 @@ to the model right away and the result is shown below the comparison. It is one
 paid request per take; the switch is off until the learner turns it on, and the
 manual double-click button stays available when it is off.
 
+### Local pronunciation assessment (OpenPronounce)
+
+OpenPronounce is an optional local scorer: it runs on this computer, needs no
+API key, and the recording never leaves the machine. It gives an overall score
+with accuracy, fluency and prosody, and names the words and phones it heard
+differently. English has a trained scorer; French, Spanish, German, Italian,
+Portuguese and Dutch are available too.
+
+It is not bundled with the plugin and is not installed by the ZIP. On this
+computer it lives in `~/.local/share/openpronounce` with its own Python 3.13
+virtual environment, and runs as the user service `openpronounce.service` on
+`http://127.0.0.1:8765`. The source of the service is
+`tools/openpronounce-server.py` in this repository.
+
+**Install it once** (the first run downloads two Wav2Vec2 checkpoints, about
+2.4 GB):
+
+```sh
+uv venv --python 3.13 ~/.local/share/openpronounce/venv
+uv pip install --python ~/.local/share/openpronounce/venv/bin/python \
+  torch --index-url https://download.pytorch.org/whl/cpu
+uv pip install --python ~/.local/share/openpronounce/venv/bin/python openpronounce
+```
+
+`ffmpeg` is needed; languages other than English also need `espeak-ng` (install
+it with your package manager). Start the service:
+
+```sh
+~/.local/share/openpronounce/venv/bin/python tools/openpronounce-server.py
+```
+
+A systemd user unit keeps it warm; the plugin only needs the URL. In the plugin
+settings, **Local pronunciation assessment** turns it on, **Local service URL**
+is `http://127.0.0.1:8765`, and **Test the local service** shows the version and
+languages. The URL must be loopback: the audio is never sent to another host.
+
+Once enabled, after a shadowing take or a read-aloud check the screen offers
+**Assess locally (free)**. The result shows the overall, accuracy, fluency and
+prosody scores, an unreliable-recording warning when the take does not match the
+text, the local transcription, and each word with expected and heard phones.
+It is kept on the screen only, not in the history, and it costs no OpenRouter
+credit. The scores are a model estimate, not a calibrated human rating.
+
+The first request loads the models (a few seconds); a warm short sentence takes
+well under a second on CPU, and a long read-aloud takes longer.
+
 ### Free conversation
 
 **Start a free conversation** (on the daily-practice home) opens a push-to-talk
@@ -392,7 +438,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 269 tests, node:test, no network and no paid calls
+npm test          # 271 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
