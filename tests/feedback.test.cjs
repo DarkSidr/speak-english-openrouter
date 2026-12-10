@@ -112,3 +112,29 @@ test('a reading check keeps more words to work on and sends the whole text', asy
   assert.match(body.messages[1].content[0].text, /Automatic transcript: First line\. Second line\./);
   assert.match(body.messages[1].content[0].text, /unsure about: Second/);
 });
+
+test('a heardAs that just repeats the word is dropped, and the feedback is asked in English', async () => {
+  const feedback = parseFeedback(bodyWith(JSON.stringify({
+    accuracy: 80, fluency: 70, completeness: 90, summary: 'Clear.',
+    words: [
+      { word: 'with', heardAs: 'with', issue: 'word', tip: 'Keep the final sound soft.' },
+      { word: 'live', heardAs: 'leaf', issue: 'vowel', tip: 'Use a short vowel.' },
+    ],
+  })));
+  assert.equal(feedback.words[0].heardAs, '');
+  assert.equal(feedback.words[1].heardAs, 'leaf');
+
+  const { fetchImpl, calls } = fakeFetchRoutes([
+    [FEEDBACK_PATH, { body: bodyWith(JSON.stringify({ accuracy: 90, fluency: 80, completeness: 100, summary: 'Good.', words: [] })), contentType: 'application/json' }],
+  ]);
+  await requestPronunciationFeedback({
+    wav: new Uint8Array([82, 73, 70, 70]),
+    referenceText: 'I live here.',
+    languageFull: 'American English',
+    modelId: 'google/gemini-3.8-flash',
+    key: KEY,
+    fetchImpl,
+  });
+  const prompt = JSON.parse(calls[0].init.body).messages[0].content;
+  assert.match(prompt, /Write the summary and every tip in English/);
+});

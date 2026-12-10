@@ -27,9 +27,10 @@ Rules:
 - These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
 - Use the transcript and the uncertain words as evidence, not as a score. Prefer words that were replaced, missing or marked uncertain.
 - Name a sound only when you can say what you expected and what you heard instead. Never claim a phoneme is wrong just because the transcript differs.
+- Write the summary and every tip in English, whatever the target language is. Do not answer in any other language.
 - words: at most 5 words worth working on. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead, or an empty string when you are not sure. "tip" is one short actionable instruction.
-- summary: one or two encouraging, concrete sentences in the target language.
-- If the recording is clear, send an empty "words" array.
+- summary: one or two encouraging, concrete sentences in English.
+- Do not invent problems to fill the list. A clear recording gets an empty "words" array; a transcript that matches the reference is not a problem by itself.
 - No other keys.`;
 
 // A whole text rather than one sentence: the same estimates, but the words to work on
@@ -44,9 +45,10 @@ Rules:
 - These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
 - Use the transcript and the uncertain words as evidence, not as a score. Prefer words that were replaced, missing or marked uncertain.
 - Name a sound only when you can say what you expected and what you heard instead. Never claim a phoneme is wrong just because the transcript differs.
+- Write the summary and every tip in English, whatever the target language is. Do not answer in any other language.
 - words: at most 8 words or short phrases worth working on, spread over the whole text. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead, or an empty string when you are not sure. "tip" is one short actionable instruction.
-- summary: two or three encouraging, concrete sentences in the target language. Name the one pattern that most improves this reading.
-- If the recording is clear, send an empty "words" array.
+- summary: two or three encouraging, concrete sentences in English. Name the one pattern that most improves this reading.
+- Do not invent problems to fill the list. A clear recording gets an empty "words" array; a transcript that matches the reference is not a problem by itself.
 - No other keys.`;
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -73,9 +75,12 @@ function parseWords(value, maxWords = MAX_WORDS) {
     const word = cleanText(item.word).slice(0, 60);
     if (word === '') return null;
     const issue = ISSUES.has(item.issue) ? item.issue : 'word';
+    const heardAs = cleanText(item.heardAs).slice(0, 60);
+    const bare = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     return {
       word,
-      heardAs: cleanText(item.heardAs).slice(0, 60),
+      // "heard as the same word" is noise, not evidence of a problem.
+      heardAs: heardAs === '' || bare(heardAs) === bare(word) ? '' : heardAs,
       issue,
       tip: cleanText(item.tip).slice(0, 200),
     };

@@ -186,7 +186,7 @@ audio-input model together with the reference sentence. The model returns:
 
 - estimated **accuracy**, **fluency** and **completeness** (0–100);
 - up to five words worth working on, with what it heard instead and one tip;
-- one short summary.
+- one short summary. The summary and tips are always written in English.
 
 These are the model's estimates from listening, not a calibrated pronunciation
 score, and they are labelled that way in the UI. The request also carries the
@@ -237,7 +237,8 @@ minutes. The plugin then:
   not pronunciation);
 - sends the recording and the whole text to the chosen pronunciation-analysis
   model, which estimates accuracy, fluency and completeness and names up to
-  eight words or phrases worth working on, with one tip each;
+  eight words or phrases worth working on, with one tip each; the summary and
+  tips are in English;
 - keeps the text, the comparison, the model's feedback and the recording
   details in a history of the last 20 checks.
 
@@ -391,7 +392,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 268 tests, node:test, no network and no paid calls
+npm test          # 269 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
