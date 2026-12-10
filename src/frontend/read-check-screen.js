@@ -3,6 +3,7 @@ import { passageDate } from './labels.js';
 import { renderComparison } from './assessment-view.js';
 import { createTakeRecorder } from './take-recorder.js';
 import { createBlobPlayer } from './sentence-player.js';
+import { createAnswerPlayer } from './answer-player.js';
 import { blobToWav } from './recorder.js';
 import { toBase64 } from './wav.js';
 import { openTeacherChat } from './lesson-start.js';
@@ -86,8 +87,11 @@ export function readCheckScreen(app, root, signal) {
   const { settings, secrets } = app.state;
   const ready = Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '';
   const ownTakes = createBlobPlayer(signal);
+  const examplePlayer = createAnswerPlayer(signal);
   let take = null;
   let busy = false;
+  let exampleBusy = false;
+  let lastExample = null;
   let ticker = null;
   // The history's buttons are rebuilt after every check; the previous ones are disposed with this scope.
   let historyScope = lifetime(signal);
@@ -110,6 +114,8 @@ export function readCheckScreen(app, root, signal) {
   card.append(source, actions);
   const result = el('div', 'se-result');
   const historyBox = el('div', 'se-check-history');
+  const exampleNote = el('p', 'se-muted');
+  card.append(exampleNote);
   root.append(header, intro, card, status, result, historyBox);
   const error = errorLine(root);
 
@@ -130,7 +136,9 @@ export function readCheckScreen(app, root, signal) {
     const passage = selectedPassage();
     if (passage) text.value = passage.sentences.map(sentence => sentence.target).join(' ');
     error.clear();
+    updateExampleButton();
   });
+  text.addEventListener('input', () => updateExampleButton());
 
   if (!ready) {
     const notice = el('div', 'se-notice');
@@ -142,12 +150,71 @@ export function readCheckScreen(app, root, signal) {
   const stopClock = () => { clearInterval(ticker); ticker = null; };
   signal.addEventListener('abort', stopClock, { once: true });
 
+  const exampleMatches = value => Boolean(lastExample
+    && lastExample.text === value
+    && lastExample.modelId === app.state.settings.ttsModel
+    && lastExample.voice === app.state.settings.ttsVoice);
+
+  function exampleLabel(value) {
+    return exampleMatches(value) ? t('▶ Play the example again') : t('▶ Example (AI voice)');
+  }
+
+  function updateExampleButton() {
+    const value = text.value.trim();
+    const canAsk = ready && app.state.settings.ttsModel !== '' && value !== '' && !busy && !exampleBusy && !recorder.isRecording();
+    if (exampleButton) exampleButton.update({ disabled: !canAsk, label: exampleLabel(value) });
+    exampleNote.textContent = app.state.settings.ttsModel === ''
+      ? t('Choose a speech model in settings to hear an example.')
+      : t('The example is read by your speech model and voice; generating it costs credit.');
+  }
+
+  async function playExample() {
+    if (busy || exampleBusy) return;
+    const value = text.value.trim();
+    if (value === '') { error.show(new Error(t('Paste or type the text to read aloud first.'))); return; }
+    if (app.state.settings.ttsModel === '') { error.show(new Error(t('No speech model is selected. Choose one in the plugin settings.'))); return; }
+    error.clear();
+    if (exampleMatches(value)) {
+      exampleBusy = true;
+      updateExampleButton();
+      recordButton.update({ disabled: true });
+      status.textContent = t('Playing the example…');
+      try { await examplePlayer.play(lastExample.base64, lastExample.mime); }
+      catch (cause) { if (!signal.aborted) error.show(cause); }
+      finally {
+        exampleBusy = false;
+        status.textContent = '';
+        if (!signal.aborted) { recordButton.update({ disabled: false }); updateExampleButton(); }
+      }
+      return;
+    }
+    exampleBusy = true;
+    updateExampleButton();
+    recordButton.update({ disabled: true });
+    status.textContent = t('Generating the example with the AI voice…');
+    try {
+      const audio = await app.call('read-check-example', { text: value });
+      if (signal.aborted) return;
+      lastExample = { text: value, ...audio };
+      status.textContent = t('Playing the example…');
+      updateExampleButton();
+      await examplePlayer.play(audio.base64, audio.mime);
+    } catch (cause) {
+      if (!signal.aborted) error.show(cause);
+    } finally {
+      exampleBusy = false;
+      status.textContent = '';
+      if (!signal.aborted) { recordButton.update({ disabled: false }); updateExampleButton(); }
+    }
+  }
+
   async function score(taken) {
     if (busy) return;
     const value = text.value.trim();
     if (value === '') { error.show(new Error(t('Paste or type the text to read aloud first.'))); return; }
     busy = true;
     stopClock();
+    updateExampleButton();
     recordButton.update({ disabled: true, label: t('● Start reading') });
     status.textContent = t('Preparing the recording…');
     error.clear();
@@ -167,13 +234,15 @@ export function readCheckScreen(app, root, signal) {
       error.show(cause);
     } finally {
       busy = false;
-      if (!signal.aborted) recordButton.update({ disabled: false });
+      if (!signal.aborted) { recordButton.update({ disabled: false }); updateExampleButton(); }
     }
   }
 
   const recorder = createTakeRecorder({
     signal,
     onStart: () => {
+      examplePlayer.stop();
+      updateExampleButton();
       const startedAt = performance.now();
       recordButton.update({ label: t('■ Finish reading') });
       status.textContent = t('Recording {time}', { time: clock(0) });
@@ -190,17 +259,19 @@ export function readCheckScreen(app, root, signal) {
       stopClock();
       recordButton.update({ label: t('● Start reading') });
       status.textContent = '';
+      updateExampleButton();
       error.show(cause);
     },
   });
 
   function toggle() {
-    if (busy) return;
+    if (busy || exampleBusy) return;
     if (recorder.isRecording()) return recorder.stop();
     if (text.value.trim() === '') { error.show(new Error(t('Paste or type the text to read aloud first.'))); return; }
     error.clear();
     result.replaceChildren();
     ownTakes.stop();
+    examplePlayer.stop();
     return recorder.start(MAX_CHECK_MS);
   }
 
@@ -210,6 +281,7 @@ export function readCheckScreen(app, root, signal) {
     try { await ownTakes.play(take.blob); }
     catch (cause) { if (!signal.aborted) error.show(cause); }
   }, signal, { disabled: true });
+  const exampleButton = app.ui.button(actions, t('▶ Example (AI voice)'), () => void playExample(), signal, { variant: 'ghost' });
 
   function renderHistory() {
     historyScope.abort();
@@ -248,5 +320,6 @@ export function readCheckScreen(app, root, signal) {
   }
 
   renderHistory();
+  updateExampleButton();
   if (!ready) recordButton.update({ disabled: true });
 }

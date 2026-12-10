@@ -248,6 +248,13 @@ checks and their problem words, so the teacher can drill them with you. The
 teacher button appears when the app supports lessons and a strong model is
 configured.
 
+**Example voice.** **▶ Example (AI voice)** reads the whole fragment with the
+speech model and voice from the settings, so there is a reference to listen to
+before recording. It is one paid synthesis call; the audio is kept only in the
+screen's memory, so the button replays it until the text changes. A better TTS
+model or voice in the settings gives a better example; nothing about the
+comparison or the analysis changes.
+
 The check needs the OpenRouter key, a transcription model and a
 pronunciation-analysis model; the home card stays disabled and says which one is
 missing. Every check is two paid calls: transcription and analysis.
@@ -384,7 +391,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 267 tests, node:test, no network and no paid calls
+npm test          # 268 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
