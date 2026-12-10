@@ -358,6 +358,25 @@ function createBackend(ctx, services = {}) {
   }
 
   /**
+   * A spoken example of the text a learner is about to read: the current TTS
+   * model and voice read the whole fragment once. Nothing is stored; the
+   * learner asks for it again when they want it.
+   */
+  async function readCheckExample({ text }) {
+    requireApiKey();
+    const { modelId, voice } = requireTtsSetup();
+    const reference = checkReadText(text);
+    const audio = await speakText({ text: reference, modelId, voice });
+    return {
+      base64: Buffer.from(audio.bytes).toString('base64'),
+      mime: audio.mime,
+      seconds: audio.seconds,
+      modelId,
+      voice,
+    };
+  }
+
+  /**
    * One read-aloud check of a whole fragment: transcribe it, compare it with the
    * text word by word, ask the audio model what to improve, and keep the result
    * in the history.
@@ -500,6 +519,7 @@ function createBackend(ctx, services = {}) {
     'test-transcription': testTranscription,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
+    'read-check-example': readCheckExample,
     'score-read-check': scoreReadCheck,
     'clear-read-checks': clearReadCheckHistory,
     'conversation-reply': conversationReply,

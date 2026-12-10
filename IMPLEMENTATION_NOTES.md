@@ -563,3 +563,21 @@ the pronunciation.
 - English number words only; other languages keep the literal comparison.
 - Tests cover digit/word equality, compounds and a genuine mismatch. `npm test`
   is 267 on Node 26.
+
+## Unreleased: a spoken example in the read-aloud check
+
+The read-aloud check only had the learner's own recording; there was no model to
+listen to first.
+
+- New operation `read-check-example` takes the text, validates it with the same
+  3000-character rule, and speaks it with the current TTS model and voice. It
+  stores nothing and returns base64 audio like `test-voice`.
+- The screen has **Example (AI voice)** next to the recorder. The first click is
+  a paid synthesis call; the result stays in memory and the button replays it
+  until the text, model or voice changes. The example stops when recording
+  starts, and recording is disabled while it plays.
+- Without a speech model the button is disabled and the card says to choose one;
+  the note also says that generating an example costs credit.
+- Tests: the operation synthesizes the cleaned text with the configured voice,
+  stores no check, and is refused for empty text or no model. `npm test` is 268
+  on Node 26.

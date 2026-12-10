@@ -439,6 +439,26 @@ test('a read-aloud check compares the text with the transcript, keeps the AI fee
   assert.match(body.messages[1].content[0].text, /I'll tell him about it\./);
 });
 
+test('a read-aloud example is spoken with the configured voice and is not stored', async t => {
+  const backend = harness(t);
+  await speechSetup(backend);
+  const result = await backend.call('read-check-example', { text: '  I live in a small town.  ' });
+  assert.equal(result.mime, 'audio/mpeg');
+  assert.equal(result.modelId, TTS_MODEL);
+  assert.equal(result.voice, 'alloy');
+  assert.equal(result.base64, Buffer.from(MP3).toString('base64'));
+  assert.equal(ttsRequests(backend).length, 1);
+  const body = JSON.parse(ttsRequests(backend)[0].init.body);
+  assert.equal(body.input, 'I live in a small town.');
+  assert.equal(body.model, TTS_MODEL);
+  assert.equal(body.voice, 'alloy');
+  assert.equal(storedState(backend).readChecks.length, 0, 'the example audio is not kept');
+
+  await assert.rejects(backend.call('read-check-example', { text: '   ' }), /Paste or type/);
+  await backend.call('save-settings', { ttsModel: '' });
+  await assert.rejects(backend.call('read-check-example', { text: 'Hello.' }), /speech model/i);
+});
+
 test('a read-aloud check accepts a fragment longer than the 30-second take limit', async t => {
   const backend = harness(t, { transcription: () => Response.json({ text: 'Hello.', usage: { seconds: 35 } }) });
   await speechSetup(backend);
