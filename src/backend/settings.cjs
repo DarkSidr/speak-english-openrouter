@@ -29,6 +29,7 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * localAssessment        use OpenPronounce on this computer for pronunciation scores
  * localAssessmentUrl     where the local OpenPronounce service listens; loopback only
  * readCheckSource        what scores a read-aloud check: 'ai', 'both' or 'local'
+ * autoLocalAssessment    score every speaking take locally without pressing a button
  */
 const defaultSettings = () => ({
   nativeLanguage: DEFAULT_NATIVE,
@@ -57,6 +58,7 @@ const defaultSettings = () => ({
   localAssessment: false,
   localAssessmentUrl: 'http://127.0.0.1:8765',
   readCheckSource: 'ai',
+  autoLocalAssessment: false,
 });
 
 const inRange = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -98,6 +100,7 @@ const RULES = {
   localAssessment: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
   localAssessmentUrl: [value => typeof value === 'string' && LOCAL_URL.test(value.trim()), mark('The local assessment URL must be a loopback http:// URL with a port, such as http://127.0.0.1:8765.')],
   readCheckSource: [value => ['ai', 'both', 'local'].includes(value), mark('The read-aloud check assessment must be OpenRouter AI, both, or local.')],
+  autoLocalAssessment: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
 };
 
 /**

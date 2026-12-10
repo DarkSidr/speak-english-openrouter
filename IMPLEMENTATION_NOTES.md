@@ -667,3 +667,22 @@ UI showed much more. The plugin result now carries the same useful structure:
   local errors, so *Take the weak spots to the teacher* now works from the same
   structured data without another AI call.
 - A unit test covers the phone-pattern grouping. `npm test` is 273 on Node 26.
+
+## Unreleased: local scores on every speaking step, and service control
+
+- New setting `autoLocalAssessment` (default off): with it on, Shadowing, Recall
+  and Review score every take with OpenPronounce without a button. Shadowing
+  keeps the old **Assess locally (free)** button when it is off; the shared card
+  back used by Recall and Review gets the same button.
+- Free conversation, when automatic local scoring is on, scores every learner
+  turn after the reply has played and shows a one-line local result in the
+  bubble. **Finish conversation** averages the scores and shows one
+  `renderLocalAssessment` block with every flagged word and repeated phone
+  pattern (`aggregateLocal`).
+- The settings page has **Start OpenPronounce**, **Stop OpenPronounce**, a
+  running/stopped line and the existing connection test. Backend operations
+  `local-service-status` and `local-service-control` run
+  `systemctl --user <start|stop|restart> openpronounce.service`; the action is
+  restricted to that unit and those verbs.
+- Tests: aggregate/summary helpers and the invalid service action. `npm test` is
+  274 on Node 26.

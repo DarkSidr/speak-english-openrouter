@@ -218,6 +218,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
     localScope = lifetime(signal);
     localFeedback.replaceChildren();
     if (!app.state.settings.localAssessment || lastWavBase64 === null) return;
+    if (app.state.settings.autoLocalAssessment) { void assessLocally(sentence); return; }
     app.ui.button(localFeedback, t('Assess locally (free)'), () => void assessLocally(sentence), localScope.signal, { variant: 'ghost' });
   }
 
