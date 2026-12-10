@@ -75,6 +75,7 @@
 .se-root .se-word-wrong { color: #dc2626; font-weight: 600; }
 .se-root .se-word-extra { color: #dc2626; font-style: italic; }
 .se-root .se-word-missed { color: var(--muted-foreground, #888); text-decoration: line-through; }
+.se-root .se-word-unsure { text-decoration: underline dotted #f59e0b; text-underline-offset: 3px; }
 .se-root .se-tap { cursor: pointer; border-radius: 4px; padding: 0 2px; }
 .se-root .se-tap:hover { background: #8883; }
 .se-root .se-word-unknown { background: #f59e0b40; box-shadow: inset 0 -2px 0 #f59e0b; }

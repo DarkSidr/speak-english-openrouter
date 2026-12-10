@@ -189,10 +189,19 @@ audio-input model together with the reference sentence. The model returns:
 - one short summary.
 
 These are the model's estimates from listening, not a calibrated pronunciation
-score, and they are labelled that way in the UI. The recording leaves the
-computer for the chosen provider (through OpenRouter); the model is chosen by
-the learner, not hard-coded. The same model can be changed at any time from the
-catalog (which is public and filtered to models that accept audio input).
+score, and they are labelled that way in the UI. The request also carries the
+automatic transcript and the words the transcription model was unsure about, so
+the analysis can prefer those words instead of guessing. The recording leaves
+the computer for the chosen provider (through OpenRouter); the model is chosen
+by the learner, not hard-coded. The same model can be changed at any time from
+the catalog (which is public and filtered to models that accept audio input).
+
+**Word confidence.** Some transcription models report how sure they were of each
+word. When the chosen model does, a word the recognizer was unsure about gets a
+dotted underline in the comparison; it is a hint about where to listen, not a
+pronunciation score. `microsoft/azure-llm-speech` (through OpenRouter) is one
+model that reports it. The plugin asks for `verbose_json` and word timestamps
+only when the public catalog says the model supports them.
 
 **Automatic analysis (off by default).** In the same settings section, once an
 analysis model is selected, *Analyse every submitted take automatically (AI,
@@ -306,6 +315,9 @@ invents them. Instead:
 - The plugin says explicitly: a transcript difference can be a recognition
   error, and a perfect transcript does not prove correct pronunciation. Use it
   to find words worth repeating, not as a phonetic score.
+- A dotted underline marks a word the transcriber itself was unsure about. It
+  says nothing about which sound was wrong; it only points at a word worth
+  repeating.
 - Attempts made before a speech-provider change keep their old scores as
   historical data, but those scores are not mixed into the new average and are
   not shown as pronunciation feedback for new attempts.
@@ -371,7 +383,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 260 tests, node:test, no network and no paid calls
+npm test          # 264 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

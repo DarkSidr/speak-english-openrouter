@@ -18,7 +18,7 @@ export function markWords(comparison) {
   const words = Array.isArray(comparison?.words) ? comparison.words : [];
   return words.map(word => ({
     text: String(word.text ?? ''),
-    status: STATUS_BY_COMPARISON[word.status] ?? 'wrong',
+    status: word.status === 'same' && word.unsure ? 'unsure' : STATUS_BY_COMPARISON[word.status] ?? 'wrong',
     heard: typeof word.heard === 'string' ? word.heard : null,
   }));
 }

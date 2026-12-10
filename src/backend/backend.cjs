@@ -16,7 +16,7 @@ const { synthesizeSpeech } = require('./speech/tts.cjs');
 const { transcribeAudio } = require('./speech/stt.cjs');
 const { checkKey } = require('./speech/connection.cjs');
 const { compareTranscript } = require('./speech/compare.cjs');
-const { loadAudioCatalog, findTtsModel, formatForModel, suggestedSetup } = require('./speech/catalog.cjs');
+const { loadAudioCatalog, findTtsModel, findSttModel, formatForModel, suggestedSetup } = require('./speech/catalog.cjs');
 const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
 const { recordingLevel } = require('./speech/wav.cjs');
@@ -152,6 +152,20 @@ function createBackend(ctx, services = {}) {
     return synthesizeSpeech({ text, modelId, voice, responseFormat, key, fetchImpl, signal: ctx.signal });
   }
 
+  /**
+   * Whether the chosen transcription model publishes word timestamps and the
+   * verbose response; only then is it asked for per-word confidence. A catalog
+   * that cannot be read means the plain response: scoring must not fail for it.
+   */
+  async function sttReportsWordConfidence(modelId) {
+    try {
+      const model = findSttModel(await ensureCatalog(), modelId);
+      return Boolean(model?.timestamps && model?.responseFormats?.includes('verbose_json'));
+    } catch {
+      return false;
+    }
+  }
+
   /** Transcribes a recording and compares it with the reference sentence. */
   async function listenAndCompare(targetLanguage, { wavBase64, referenceText }) {
     const modelId = requireSttModel();
@@ -172,8 +186,9 @@ function createBackend(ctx, services = {}) {
       key,
       fetchImpl,
       signal: ctx.signal,
+      detailed: await sttReportsWordConfidence(modelId),
     });
-    const comparison = compareTranscript(referenceText, transcription.text, { spaced: LANGUAGES[targetLanguage].spaced });
+    const comparison = compareTranscript(referenceText, transcription.text, { spaced: LANGUAGES[targetLanguage].spaced, words: transcription.words });
     return { comparison: { ...comparison, sttModel: modelId, usage: transcription.usage ?? null }, recording };
   }
 
@@ -324,10 +339,16 @@ function createBackend(ctx, services = {}) {
     if (recording && recording.peakPercent < 0.5) {
       throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`, null, { peak: recording.peakPercent });
     }
+    // The take was just scored, so the latest comparison for this sentence holds the
+    // transcript and the words the recognizer was unsure about.
+    const attempt = [...state.attempts].reverse().find(item => item.sentenceId === sentenceId && item.comparison);
+    const comparison = attempt?.comparison ?? null;
     const feedback = await requestPronunciationFeedback({
       wav,
       referenceText: sentence.target,
       languageFull: LANGUAGES[targetLanguage].full,
+      transcript: comparison?.recognizedText ?? '',
+      unsureWords: (comparison?.words ?? []).filter(word => word.unsure).map(word => word.text),
       modelId,
       key,
       fetchImpl,
@@ -366,13 +387,17 @@ function createBackend(ctx, services = {}) {
       key,
       fetchImpl,
       signal: ctx.signal,
+      detailed: await sttReportsWordConfidence(sttModel),
     });
     const transcript = transcription.text.trim();
     if (transcript === '') throw new SpeechError('openrouter', 'no-speech', 'OpenRouter heard no speech in the recording');
-    const comparison = compareTranscript(reference, transcript, { spaced });
+    const comparison = compareTranscript(reference, transcript, { spaced, words: transcription.words });
+    const unsureWords = (comparison.words ?? []).filter(word => word.unsure).map(word => word.text);
     const feedback = await requestReadingFeedback({
       wav,
       referenceText: reference,
+      transcript,
+      unsureWords,
       languageFull: full,
       modelId: feedbackModel,
       key,

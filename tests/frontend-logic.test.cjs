@@ -29,6 +29,12 @@ test('words the speaker added are marked extra and do not shift the reference sp
   ]);
 });
 
+test('a word the recognizer was unsure of gets its own mark', async () => {
+  const { markWords } = await load('word-marking.js');
+  const words = markWords({ words: [{ text: 'coffee.', status: 'same', heard: 'coffee.', unsure: true }, { text: 'tea', status: 'same', heard: 'tea' }] });
+  assert.deepEqual(words.map(word => word.status), ['unsure', 'good']);
+});
+
 test('a sentence written without spaces is marked letter by letter, with the punctuation kept', async () => {
   const { markWords } = await load('word-marking.js');
   const mandarin = markWords(compare('今天天气很好。', '今天天气好', false));

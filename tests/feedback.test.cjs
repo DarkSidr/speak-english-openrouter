@@ -97,6 +97,8 @@ test('a reading check keeps more words to work on and sends the whole text', asy
   const feedback = await requestReadingFeedback({
     wav: new Uint8Array([82, 73, 70, 70]),
     referenceText: 'First line.\nSecond line.',
+    transcript: 'First line. Second line.',
+    unsureWords: ['Second'],
     languageFull: 'American English',
     modelId: 'google/gemini-3.8-flash',
     key: KEY,
@@ -107,4 +109,6 @@ test('a reading check keeps more words to work on and sends the whole text', asy
   const body = JSON.parse(calls[0].init.body);
   assert.match(body.messages[0].content, /short text aloud/);
   assert.match(body.messages[1].content[0].text, /First line\.\nSecond line\./);
+  assert.match(body.messages[1].content[0].text, /Automatic transcript: First line\. Second line\./);
+  assert.match(body.messages[1].content[0].text, /unsure about: Second/);
 });

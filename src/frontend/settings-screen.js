@@ -180,7 +180,7 @@ function speechSection(env, parent) {
   const sttManual = field(t('Or type a model id'), 'author/model');
   const sttManualSave = el('div', 'se-actions');
   const sttInfo = el('p', 'se-muted');
-  sttSub.append(sttTitle, sttSearch.wrap, sttField.wrap, sttManual.wrap, sttManualSave, sttInfo);
+  sttSub.append(sttTitle, sttSearch.wrap, sttField.wrap, sttManual.wrap, sttManualSave, sttInfo, el('p', 'se-muted', t('Some transcription models also report how sure they were of each word. When they do, the plugin marks uncertain words; Azure LLM Speech is one such model.')));
   root.append(sttSub);
 
   const feedbackSub = el('div', 'se-subsection');
