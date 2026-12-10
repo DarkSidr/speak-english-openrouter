@@ -19,7 +19,7 @@ const { compareTranscript } = require('./speech/compare.cjs');
 const { loadAudioCatalog, findTtsModel, findSttModel, formatForModel, suggestedSetup } = require('./speech/catalog.cjs');
 const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
-const { recordingLevel } = require('./speech/wav.cjs');
+const { recordingLevel, recordedWavProblem } = require('./speech/wav.cjs');
 const { requestPronunciationFeedback, requestReadingFeedback } = require('./speech/feedback.cjs');
 const { checkReadText, addReadCheck, clearReadChecks } = require('./read-checks.cjs');
 const { conversationSystemPrompt, conversationUserPrompt, parseConversationReply } = require('./conversation.cjs');
@@ -36,6 +36,8 @@ const WAV_BASE64_MAX_CHARS = 1_400_000;
 // A whole fragment takes a few minutes to read; two minutes of the same WAV is about 5.1 million base64 characters.
 const READ_WAV_BASE64_MAX_CHARS = 5_200_000;
 const READ_CHECK_MAX_SECONDS = 120;
+// OpenPronounce 1.1 ships Wav2Vec2 checkpoints for these languages.
+const LOCAL_ASSESSMENT_LANGUAGES = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'nl']);
 // A whole-passage reading is kept as the browser recorded it (compressed), a few megabytes at most.
 const READING_BASE64_MAX_CHARS = 8_000_000;
 const READING_MAX_SECONDS = 600;
@@ -262,6 +264,78 @@ function createBackend(ctx, services = {}) {
     const { targetLanguage } = requirePassage(state, sentence.passageId);
     const { comparison, recording } = await listenAndCompare(targetLanguage, { wavBase64, referenceText: sentence.target });
     return { comparison, recording };
+  }
+
+  /** The URL of the local OpenPronounce service; refuses when the feature is off. */
+  function localServiceUrl({ enabled = true } = {}) {
+    const current = settings();
+    if (enabled && !current.localAssessment) throw new Error(t('Local pronunciation assessment is turned off. Turn it on in the plugin settings.'));
+    const url = typeof current.localAssessmentUrl === 'string' ? current.localAssessmentUrl.trim().replace(/\/+$/, '') : '';
+    if (url === '') throw new Error(t('The local assessment URL is empty. Set it in the plugin settings.'));
+    return url;
+  }
+
+  /** One request to the local service, with a timeout and a message that says what to check. */
+  async function localRequest(url, init, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = ctx.signal ? AbortSignal.any([ctx.signal, controller.signal]) : controller.signal;
+    try {
+      const impl = fetchImpl ?? fetch;
+      return await impl(url, { ...init, signal });
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error(t('The local pronunciation service did not answer in time.'));
+      throw new Error(t('Could not reach the local pronunciation service at {url}. Is it running?', { url }));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The settings page's connection test: asks the local service for its version and languages. */
+  async function testLocalAssessment() {
+    const url = localServiceUrl({ enabled: false });
+    const response = await localRequest(`${url}/health`, { method: 'GET', headers: { Accept: 'application/json' } }, 5_000);
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body || body.ok !== true) {
+      const message = body?.error?.message ?? `HTTP ${response.status}`;
+      throw new Error(t('The local pronunciation service did not answer as expected: {message}', { message }));
+    }
+    return { health: body };
+  }
+
+  /**
+   * Scores one recording with OpenPronounce on this computer. The audio never
+   * leaves the machine; the result is shown, not stored.
+   */
+  async function localPronunciationAssessment({ text, language, wavBase64 }) {
+    const url = localServiceUrl();
+    const current = settings();
+    const reference = checkReadText(text);
+    const code = isLanguage(language) ? LANGUAGES[language].tts : LANGUAGES[current.targetLanguage].tts;
+    if (!LOCAL_ASSESSMENT_LANGUAGES.has(code)) {
+      throw new Error(t('OpenPronounce supports English, French, Spanish, German, Italian, Portuguese and Dutch.'));
+    }
+    const wav = decodeReadWav(wavBase64);
+    const problem = recordedWavProblem(wav, { maxSeconds: READ_CHECK_MAX_SECONDS });
+    if (problem) throw new Error(t('This recording cannot be analysed: {reason}', { reason: problem }));
+    const level = recordingLevel(wav);
+    const recording = level
+      ? { seconds: Math.round(level.seconds * 10) / 10, peakPercent: Math.round(level.peak * 1000) / 10 }
+      : null;
+    if (recording && recording.peakPercent < 0.5) {
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`, null, { peak: recording.peakPercent });
+    }
+    const response = await localRequest(`${url}/assess`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ audio_base64: Buffer.from(wav).toString('base64'), text: reference, language: code }),
+    }, 180_000);
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body || typeof body !== 'object') {
+      const message = body?.error?.message ?? `HTTP ${response.status}`;
+      throw new Error(t('The local pronunciation service refused the request: {message}', { message }));
+    }
+    return { assessment: body, recording };
   }
 
   /** The settings page's microphone test: transcribes a short English recording and compares it. Nothing is stored. */
@@ -517,6 +591,8 @@ function createBackend(ctx, services = {}) {
     'test-connection': async () => ({ key: await checkKey({ key: requireApiKey(), fetchImpl, signal: ctx.signal }) }),
     'test-voice': testVoice,
     'test-transcription': testTranscription,
+    'test-local-assessment': testLocalAssessment,
+    'local-pronunciation-assessment': localPronunciationAssessment,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
     'read-check-example': readCheckExample,

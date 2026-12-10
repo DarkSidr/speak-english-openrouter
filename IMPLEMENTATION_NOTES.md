@@ -599,3 +599,36 @@ list with invented issues.
   longer prints "heard as with" for an unchanged word.
 - Tests cover the redundant `heardAs` and the English instruction in the prompt.
   `npm test` is 269 on Node 26.
+
+## Unreleased: local pronunciation assessment through OpenPronounce
+
+OpenPronounce (AGPL-3.0, Python) scores a recording on CPU with Wav2Vec2 and
+gives word and phone errors. It is a separate local service, not an OpenRouter
+model, so the plugin can offer a measured pronunciation check without another
+account.
+
+- `tools/openpronounce-server.py` is a small standard-library HTTP service:
+  `GET /health` returns the version and languages; `POST /assess` takes
+  `{audio_base64, text, language}` and returns a compact result (scores,
+  reliability, transcription, word/phone errors). It loads the models once,
+  serialises inference with a lock, and calls `assess(acoustic=False,
+  prosody=False)` so the service stays offline and fast after the first request.
+- Settings: `localAssessment` (off by default) and `localAssessmentUrl`
+  (`http://127.0.0.1:8765`). The URL is validated to loopback only, so audio
+  cannot be posted to another host. The settings page has a toggle, the URL
+  field and **Test the local service**.
+- Backend operations: `test-local-assessment` and
+  `local-pronunciation-assessment`. The latter validates the text and WAV (up to
+  the 120 s read-aloud limit), refuses a silent take before any request, maps the
+  plugin locale to an OpenPronounce language, and returns the assessment without
+  storing it.
+- UI: a shared `local-assessment-view.js`; Shadowing and Read-aloud check show
+  **Assess locally (free)** after a take, with overall/accuracy/fluency/prosody,
+  the unreliable warning, the local transcription and word/phone errors.
+- On this machine: Python 3.13 venv in `~/.local/share/openpronounce`, models in
+  the HuggingFace cache (about 4.8 GB), user unit `openpronounce.service` on
+  port 8765. English works without `espeak-ng`; other languages need it.
+- Tests: backend operations with fake local routes (health, payload, disabled,
+  unsupported language, silent take), settings validation, and the full path
+  against the running service was checked manually. `npm test` is 271 on
+  Node 26.

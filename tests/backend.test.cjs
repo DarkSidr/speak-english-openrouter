@@ -42,7 +42,7 @@ const catalogRoutes = () => ([
  * canned OpenRouter network. `synthesis` and `transcription` override the two
  * paid answers; everything else answers from the recorded fixtures.
  */
-function harness(t, { synthesis, transcription, feedback, store, reply = translationReply } = {}) {
+function harness(t, { synthesis, transcription, feedback, store, reply = translationReply, extraRoutes = [] } = {}) {
   const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'speak-english-backend-'));
   t.after(() => fs.rmSync(dataDirectory, { recursive: true, force: true }));
   if (store) fs.writeFileSync(path.join(dataDirectory, 'store.json'), JSON.stringify(store));
@@ -56,6 +56,7 @@ function harness(t, { synthesis, transcription, feedback, store, reply = transla
       choices: [{ message: { content: JSON.stringify({ accuracy: 82, fluency: 74, completeness: 90, summary: 'Clear and steady.', words: [{ word: 'running', heardAs: 'Ryan', issue: 'word', tip: 'Say the two syllables.' }] }) } }],
       usage: { prompt_tokens: 10, completion_tokens: 5 },
     }))],
+    ...extraRoutes,
   ];
   const { fetchImpl, calls } = fakeFetchRoutes(routes);
   const model = { provider: 'fixture', id: 'cheap-model' };
@@ -439,6 +440,41 @@ test('a read-aloud check compares the text with the transcript, keeps the AI fee
   assert.match(body.messages[1].content[0].text, /I'll tell him about it\./);
 });
 
+test('local OpenPronounce assessment posts the recording and text and returns its scores', async t => {
+  const assessment = {
+    mode: 'read', score: 81.5, scores: { total: 81.5, accuracy: 86.8, fluency: 82.5, prosodic: 82.4 },
+    reliable: true, reasons: [], transcription: "I'LL TELL HIM ABOUT IT", errors: [],
+  };
+  const backend = harness(t, { extraRoutes: [
+    ['/health', { body: { ok: true, service: 'openpronounce', version: '1.1.0', languages: ['en', 'fr'] }, contentType: 'application/json' }],
+    ['/assess', { body: assessment, contentType: 'application/json' }],
+  ] });
+  await backend.call('save-settings', { localAssessment: true });
+  const { health } = await backend.call('test-local-assessment');
+  assert.deepEqual(health, { ok: true, service: 'openpronounce', version: '1.1.0', languages: ['en', 'fr'] });
+
+  const result = await backend.call('local-pronunciation-assessment', { text: "I'll tell him about it.", language: 'en-US', wavBase64 });
+  assert.deepEqual(result.assessment, assessment);
+  assert.equal(result.recording.seconds > 0, true);
+  const request = backend.requests.find(item => item.url.endsWith('/assess'));
+  const body = JSON.parse(request.init.body);
+  assert.equal(body.text, "I'll tell him about it.");
+  assert.equal(body.language, 'en');
+  assert.equal(body.audio_base64, wavBase64);
+  assert.equal(backend.requests.filter(item => item.url.endsWith('/assess')).length, 1);
+});
+
+test('local OpenPronounce assessment is refused when off, unsupported, silent, or unreachable', async t => {
+  const backend = harness(t);
+  await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'en-US', wavBase64 }), /turned off/);
+  await assert.rejects(backend.call('test-local-assessment'), /did not answer as expected/);
+  await backend.call('save-settings', { localAssessment: true });
+  await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'ja-JP', wavBase64 }), /supports English/);
+  const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
+  const before = backend.requests.length;
+  await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'en-US', wavBase64: silent }), /almost no sound/);
+  assert.equal(backend.requests.length, before, 'a silent take is not sent to the local service');
+});
 test('a read-aloud example is spoken with the configured voice and is not stored', async t => {
   const backend = harness(t);
   await speechSetup(backend);

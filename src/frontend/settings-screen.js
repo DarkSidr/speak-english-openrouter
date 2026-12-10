@@ -97,6 +97,42 @@ function settingsRows(env, settings) {
   ];
 }
 
+/** OpenPronounce on this computer: off by default, with the local service URL and a connection test. */
+function localSection(env, parent) {
+  const note = el('p', 'se-muted', t('OpenPronounce runs on this computer: no OpenRouter credit is used and the recording stays local. Start the local service before checking.'));
+  const toggleLabel = el('label', 'se-radio');
+  const toggle = el('input');
+  toggle.type = 'checkbox';
+  toggleLabel.append(toggle, t('Use OpenPronounce for pronunciation scores'));
+  const urlField = el('label', 'se-field');
+  const urlInput = el('input', 'se-input');
+  urlInput.type = 'url';
+  urlInput.placeholder = 'http://127.0.0.1:8765';
+  urlField.append(el('span', 'se-label', t('Local service URL')), urlInput);
+  const actions = el('div', 'se-actions');
+  const status = el('p', 'se-muted');
+  parent.append(note, toggleLabel, urlField, actions, status);
+  const save = patch => env.guarded(async () => env.apply(await env.ctx.call('save-settings', patch)))();
+  toggle.addEventListener('change', () => void save({ localAssessment: toggle.checked }));
+  urlInput.addEventListener('change', () => void save({ localAssessmentUrl: urlInput.value.trim() }));
+  env.ui.button(actions, t('Test the local service'), async () => {
+    status.textContent = t('Checking the local service…');
+    try {
+      const { health } = await env.ctx.call('test-local-assessment');
+      status.textContent = t('OpenPronounce {version} is running; languages: {languages}.', { version: health.version, languages: (health.languages ?? []).join(', ') });
+    } catch (cause) {
+      status.textContent = '';
+      if (!env.signal.aborted) env.error.show(cause);
+    }
+  }, env.signal);
+  const update = state => {
+    toggle.checked = state.settings.localAssessment;
+    urlInput.value = state.settings.localAssessmentUrl;
+  };
+  update(env.state());
+  return update;
+}
+
 /** Translation model: follow the app's cheap slot, or pick one for this plugin. */
 function modelSection(env, parent) {
   const toggleSlot = el('div');
@@ -518,6 +554,9 @@ export function mountSettings(ctx, ui, container, hostSignal) {
     root.append(el('h3', 'se-subtitle', t('Practice')), rowsSlot);
     const rows = ui.widget(ctx.ui.mountSettingsRows(rowsSlot, { rows: settingsRows(env, state.settings) }, { signal: page.signal }), page.signal);
     updaters.push(next => rows.update({ rows: settingsRows(env, next.settings) }));
+    const localSlot = el('div');
+    root.append(el('h3', 'se-subtitle', t('Local pronunciation assessment')), localSlot);
+    updaters.push(localSection(env, localSlot));
     updaters.push(modelSection(env, root));
     updaters.push(next => { void speech.update(next); });
     env.error = errorLine(root);

@@ -23,7 +23,7 @@ test('a new store starts empty with the agreed defaults', t => {
     nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
     modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '', feedbackModel: '',
     retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
-    handsFree: false, vadSilenceMs: 2000, vadMinSpeechMs: 300, vadSensitivity: 'medium', vadMaxMs: 120000, vadPreRollMs: 300, autoFeedback: false,
+    handsFree: false, vadSilenceMs: 2000, vadMinSpeechMs: 300, vadSensitivity: 'medium', vadMaxMs: 120000, vadPreRollMs: 300, autoFeedback: false, localAssessment: false, localAssessmentUrl: 'http://127.0.0.1:8765',
   });
 });
 
@@ -240,7 +240,9 @@ test('settings patches are validated field by field', () => {
     [{ handsFree: 'yes' }, /format/], [{ vadSilenceMs: 400 }, /silence duration/], [{ vadSilenceMs: 5000.5 }, /silence duration/],
     [{ vadMinSpeechMs: 99 }, /minimum speech/], [{ vadSensitivity: 'max' }, /sensitivity/], [{ vadMaxMs: 9000 }, /maximum recording/],
     [{ vadMaxMs: 400000 }, /maximum recording/], [{ vadPreRollMs: -1 }, /pre-roll buffer/], [{ vadPreRollMs: 2001 }, /pre-roll buffer/],
-    [{ autoFeedback: 'yes' }, /format/],
+    [{ autoFeedback: 'yes' }, /format/], [{ localAssessment: 'yes' }, /format/],
+    [{ localAssessmentUrl: 'http://example.com:8765' }, /loopback/], [{ localAssessmentUrl: 'https://127.0.0.1:8765' }, /loopback/],
+    [{ localAssessmentUrl: 'http://127.0.0.1' }, /loopback/],
     [{ dayStart: 3 }, /Unsupported setting/], [null, /format/], [[], /format/],
   ];
   for (const [patch, expected] of refused) assert.throws(() => applySettingsPatch(current, patch), expected, JSON.stringify(patch));
