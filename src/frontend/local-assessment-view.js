@@ -79,7 +79,7 @@ export function phonePatterns(assessment) {
  * The result of one OpenPronounce check: scores, an unreliable-recording warning,
  * the local transcription, and the words the phone recogniser heard differently.
  */
-export function renderLocalAssessment(parent, assessment) {
+export function renderLocalAssessment(parent, assessment, { showTranscription = true } = {}) {
   const box = el('div', 'se-feedback-box se-local');
   box.append(el('p', 'se-label', t('Local pronunciation assessment (OpenPronounce)')));
   const scores = assessment.scores && typeof assessment.scores === 'object' ? assessment.scores : {};
@@ -100,12 +100,38 @@ export function renderLocalAssessment(parent, assessment) {
       box.append(el('p', 'se-warning', t('There was too little clear speech to score this take; treat the scores as a hint.')));
       if (Array.isArray(assessment.reasons) && assessment.reasons.length > 0) box.append(el('p', 'se-muted', assessment.reasons.join(' ')));
     }
-    if (typeof assessment.transcription === 'string' && assessment.transcription !== '') {
+    if (showTranscription && typeof assessment.transcription === 'string' && assessment.transcription !== '') {
       box.append(el('p', 'se-muted', t('Local transcription: {text}', { text: assessment.transcription })));
     }
-    if (Array.isArray(assessment.unclearWords) && assessment.unclearWords.length > 0) {
+    const freeWords = Array.isArray(assessment.words) ? assessment.words : [];
+    const unclear = Array.isArray(assessment.unclearWords) ? assessment.unclearWords : [];
+    if (typeof assessment.duration === 'number') {
+      const stats = [t('Audio {seconds} s', { seconds: assessment.duration })];
+      if (typeof assessment.speechDuration === 'number') stats.push(t('speech {seconds} s', { seconds: assessment.speechDuration }));
+      if (typeof assessment.speechDuration === 'number' && assessment.speechDuration > 0 && freeWords.length > 0) {
+        stats.push(t('about {rate} words/min', { rate: Math.round((freeWords.length / assessment.speechDuration) * 60) }));
+      }
+      box.append(el('p', 'se-muted', stats.join(' · ')));
+    }
+    if (freeWords.length > 0) {
+      box.append(el('p', 'se-label', t('{unclear} of {total} words unclear', { unclear: unclear.length, total: freeWords.length })));
+      const grid = el('p', 'se-local-words');
+      for (const word of freeWords) {
+        const span = el('span', `se-local-word${word.unclear ? ' se-local-flagged' : ''}`, word.word);
+        if (typeof word.confidence === 'number') span.title = t('{value}% unclear', { value: Math.round(word.confidence * 100) });
+        grid.append(span, ' ');
+      }
+      box.append(grid);
+    }
+    if (unclear.length > 0) {
       box.append(el('p', 'se-label', t('Unclear words')));
-      box.append(el('p', 'se-local-words', assessment.unclearWords.join(', ')));
+      const confidence = new Map(freeWords.map(word => [String(word.word).toLowerCase(), word.confidence]));
+      const list = el('ul', 'se-word-list');
+      for (const word of unclear) {
+        const value = confidence.get(String(word).toLowerCase());
+        list.append(el('li', '', typeof value === 'number' ? t('{word} ({value}% unclear)', { word, value: Math.round(value * 100) }) : String(word)));
+      }
+      box.append(list);
     }
     box.append(el('p', 'se-muted se-note', t('Free-speech scores from OpenPronounce on this computer: a model estimate, not a human rater.')));
     parent.replaceChildren(box);

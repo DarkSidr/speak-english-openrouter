@@ -261,7 +261,9 @@ scored as free speech: score, accuracy/fluency/prosody and unclear words. A free
 conversation keeps the learner's turns and scores the whole session once at the
 end, with a short gap between turns. Short replies are fine: the local model
 gets all the speech together as free speech. The finish screen shows the score,
-dimensions, transcription and unclear words. With automatic local scoring off,
+dimensions, audio and speech time, speaking rate, the session's words with
+unclear ones highlighted (and how unsure the recogniser was), and the learner's
+turns as transcribed by the conversation model. With automatic local scoring off,
 the finish screen offers **Assess the conversation locally (free)**. In `local` read-aloud mode the
 result is stored in the history, and **Take the weak spots to the teacher**
 sends the local word/phone errors. The settings also **Start OpenPronounce** /

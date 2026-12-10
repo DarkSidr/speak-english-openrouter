@@ -105,6 +105,7 @@ def compact(result):
                 "start": number(item.get("start"), 2),
                 "end": number(item.get("end"), 2),
                 "unclear": bool(item.get("unclear")),
+                "confidence": number(item.get("confidence"), 3),
             })
         return {
             "mode": "free",
