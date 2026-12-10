@@ -40,6 +40,21 @@ function parseUsage(usage) {
   };
 }
 
+function readWords(body) {
+  if (!Array.isArray(body.words)) return [];
+  return body.words.map(item => {
+    if (item === null || typeof item !== 'object') return null;
+    const word = typeof item.word === 'string' ? item.word.trim() : '';
+    if (word === '') return null;
+    return {
+      word,
+      start: numberOrNull(item.start),
+      end: numberOrNull(item.end),
+      confidence: numberOrNull(item.confidence),
+    };
+  }).filter(Boolean);
+}
+
 function readTranscription(response) {
   return readJson(response).then(body => {
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
@@ -51,6 +66,7 @@ function readTranscription(response) {
       text,
       language: typeof body.language === 'string' ? body.language : null,
       duration: numberOrNull(body.duration),
+      words: readWords(body),
       usage: parseUsage(body.usage),
     };
   });
@@ -60,17 +76,20 @@ function readTranscription(response) {
  * Transcribes one recording of a sentence. `wav` is 16 kHz mono 16-bit PCM WAV,
  * the format the plugin's recorder produces. The reference sentence is never
  * sent as a prompt: that would bias recognition towards the reference and
- * inflate the match. Resolves to { text, language, duration, usage }.
+ * inflate the match. With `detailed`, asks for word timestamps and the
+ * provider's per-word confidence when it reports them. Resolves to
+ * { text, language, duration, words, usage }.
  */
-async function transcribeAudio({ wav, modelId, language, key, fetchImpl, signal, timeoutMs }) {
+async function transcribeAudio({ wav, modelId, language, key, fetchImpl, signal, timeoutMs, detailed = false }) {
   const problem = recordedWavProblem(wav);
   if (problem) throw new SpeechError(SERVICE, 'bad-audio', `the recording cannot be transcribed: ${problem}`);
   if (wav.length > TRANSCRIPTION_MAX_CHARS) throw invalidInput('the recording is too large to send');
   const body = {
     model: requireModelId(modelId),
     input_audio: { data: Buffer.from(wav).toString('base64'), format: 'wav' },
-    response_format: 'json',
+    response_format: detailed ? 'verbose_json' : 'json',
   };
+  if (detailed) body.timestamp_granularities = ['word'];
   const target = requireLanguage(language);
   if (target !== null) body.language = target;
   return request({

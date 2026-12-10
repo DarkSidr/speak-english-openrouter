@@ -18,14 +18,16 @@ const ISSUES = new Set(['vowel', 'consonant', 'stress', 'linking', 'word']);
 // English on purpose: this prompt addresses the audio model, not the learner. The numbers
 // are the model's estimates from listening; the UI labels them as such, never as a score.
 const SYSTEM_PROMPT = `You are a pronunciation coach for a learner of the target language and variety given by the user.
-You receive one short recording and the sentence the learner was asked to say. Listen to the recording, then reply with one JSON object and nothing else:
+You receive one short recording, the sentence the learner was asked to say, the automatic transcript when there is one, and the words the recognizer was unsure about. Listen to the recording, then reply with one JSON object and nothing else:
 {"accuracy": 0, "fluency": 0, "completeness": 0, "summary": "...", "words": [{"word": "...", "heardAs": "...", "issue": "...", "tip": "..."}]}
 Rules:
 - accuracy (0-100): how closely the sounds matched the sentence.
 - fluency (0-100): pace, pausing and rhythm.
 - completeness (0-100): how much of the sentence was actually spoken.
 - These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
-- words: at most 5 words worth working on. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead (empty string when unsure). "tip" is one short actionable instruction.
+- Use the transcript and the uncertain words as evidence, not as a score. Prefer words that were replaced, missing or marked uncertain.
+- Name a sound only when you can say what you expected and what you heard instead. Never claim a phoneme is wrong just because the transcript differs.
+- words: at most 5 words worth working on. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead, or an empty string when you are not sure. "tip" is one short actionable instruction.
 - summary: one or two encouraging, concrete sentences in the target language.
 - If the recording is clear, send an empty "words" array.
 - No other keys.`;
@@ -33,14 +35,16 @@ Rules:
 // A whole text rather than one sentence: the same estimates, but the words to work on
 // are drawn from the whole fragment and the summary may name a pattern.
 const READING_SYSTEM_PROMPT = `You are a pronunciation coach for a learner of the target language and variety given by the user.
-You receive one recording of the learner reading a short text aloud, and the text itself. Listen to the recording, then reply with one JSON object and nothing else:
+You receive one recording of the learner reading a short text aloud, the text itself, the automatic transcript, and the words the recognizer was unsure about. Listen to the recording, then reply with one JSON object and nothing else:
 {"accuracy": 0, "fluency": 0, "completeness": 0, "summary": "...", "words": [{"word": "...", "heardAs": "...", "issue": "...", "tip": "..."}]}
 Rules:
 - accuracy (0-100): how closely the sounds matched the text.
 - fluency (0-100): pace, pausing and rhythm across the whole reading.
 - completeness (0-100): how much of the text was actually spoken.
 - These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
-- words: at most 8 words or short phrases worth working on, spread over the whole text. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead (empty string when unsure). "tip" is one short actionable instruction.
+- Use the transcript and the uncertain words as evidence, not as a score. Prefer words that were replaced, missing or marked uncertain.
+- Name a sound only when you can say what you expected and what you heard instead. Never claim a phoneme is wrong just because the transcript differs.
+- words: at most 8 words or short phrases worth working on, spread over the whole text. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead, or an empty string when you are not sure. "tip" is one short actionable instruction.
 - summary: two or three encouraging, concrete sentences in the target language. Name the one pattern that most improves this reading.
 - If the recording is clear, send an empty "words" array.
 - No other keys.`;
@@ -138,12 +142,20 @@ async function askForFeedback({ wav, systemPrompt, intro, modelId, key, fetchImp
   return { ...parseFeedback(answer, { maxWords }), modelId, usage: isRecord(answer?.usage) ? answer.usage : null };
 }
 
+/** The text part of the request: what was said, and what the recognizer was unsure about. */
+function feedbackIntro({ languageFull, reference, transcript, unsureWords }) {
+  const lines = [`Target language and variety: ${languageFull}.`, reference];
+  if (transcript) lines.push(`Automatic transcript: ${transcript}`);
+  if (unsureWords.length > 0) lines.push(`The recognizer was unsure about: ${unsureWords.join(', ')}`);
+  return lines.join('\n');
+}
+
 /** Sends one recording and its reference sentence to an audio-input model and reads its feedback. */
-function requestPronunciationFeedback({ wav, referenceText, languageFull, modelId, key, fetchImpl, signal }) {
+function requestPronunciationFeedback({ wav, referenceText, transcript = '', unsureWords = [], languageFull, modelId, key, fetchImpl, signal }) {
   return askForFeedback({
     wav,
     systemPrompt: SYSTEM_PROMPT,
-    intro: `Target language and variety: ${languageFull}.\nSentence to say: ${referenceText}`,
+    intro: feedbackIntro({ languageFull, reference: `Sentence to say: ${referenceText}`, transcript, unsureWords }),
     modelId,
     key,
     fetchImpl,
@@ -155,11 +167,11 @@ function requestPronunciationFeedback({ wav, referenceText, languageFull, modelI
  * Sends a whole-fragment reading and the text the learner read to an audio-input model.
  * A reading takes longer to listen to, so its request may take longer too.
  */
-function requestReadingFeedback({ wav, referenceText, languageFull, modelId, key, fetchImpl, signal }) {
+function requestReadingFeedback({ wav, referenceText, transcript = '', unsureWords = [], languageFull, modelId, key, fetchImpl, signal }) {
   return askForFeedback({
     wav,
     systemPrompt: READING_SYSTEM_PROMPT,
-    intro: `Target language and variety: ${languageFull}.\nText the learner read aloud:\n${referenceText}`,
+    intro: feedbackIntro({ languageFull, reference: `Text the learner read aloud:\n${referenceText}`, transcript, unsureWords }),
     modelId,
     key,
     fetchImpl,

@@ -502,3 +502,33 @@ Chinese. The interface is now English-only:
   legacy Chinese → English pair stay as data.
 
 `npm test` is 260 on Node 26.
+
+## Unreleased: word confidence and stricter feedback through OpenRouter
+
+OpenRouter has no pronunciation-assessment endpoint, so this is the useful
+maximum without a second provider:
+
+- `transcribeAudio` takes `detailed`. When the public STT catalog says the model
+  supports `verbose_json` and word timestamps, the request asks for both and
+  reads `words[]` with `start`, `end` and `confidence`. Otherwise the request
+  stays the old `json` one, so an unknown or unsupported model does not start
+  failing.
+- `compareTranscript` accepts the provider's words. When at least one word has a
+  confidence, the transcript is tokenised from that list and every matched word
+  carries `confidence`; a `same` word below `LOW_CONFIDENCE` (0.6) also carries
+  `unsure: true`. Counts, WER and match rate are unchanged: an unsure word is
+  still a match.
+- The comparison also says `confidenceAvailable`. The UI shows a dotted
+  underline for unsure words and explains it; when the chosen model reports no
+  confidence, it says so and names `microsoft/azure-llm-speech` as an example.
+- The pronunciation-feedback request now carries the automatic transcript and
+  the unsure words (from the latest comparison for that sentence). The reading
+  check passes the same data directly. Both prompts now require the model to
+  prefer replaced/missing/uncertain words and to name a sound only when it can
+  say what it expected and what it heard.
+- Settings mention that word confidence depends on the transcription model.
+
+This remains an estimate, not a phoneme measurement. Tests: detailed STT
+request and word parsing, confidence marking without changing the match, the
+unsure mark in the frontend, and transcript/unsure words in the feedback
+request. `npm test` is 264 on Node 26.

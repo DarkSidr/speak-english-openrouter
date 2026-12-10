@@ -16,6 +16,8 @@ const APOSTROPHES = /['\u2018\u2019\u02bc\u0060\u00b4]/gu;
 const NOT_WORD = /[^\p{L}\p{M}\p{N}]+/gu;
 const WORD_CHAR = /[\p{L}\p{M}\p{N}]/u;
 const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u;
+// Below this, the transcriber's own confidence is low enough to mark the word as a hint.
+const LOW_CONFIDENCE = 0.6;
 
 /** The form of one word or character used for alignment: NFKC, lower-case, no punctuation. */
 function normalizePiece(piece) {
@@ -62,6 +64,20 @@ function tokenize(text, spaced) {
     }
   }
   return tokens.filter(token => token.norm !== '');
+}
+
+/**
+ * The transcript split into tokens with the provider's per-word confidence
+ * attached. The timestamps are not used here, only the confidence that says how
+ * sure the recognizer was; a missing confidence stays null.
+ */
+function tokenizeWords(words, spaced) {
+  const tokens = [];
+  for (const item of words) {
+    const confidence = typeof item.confidence === 'number' && Number.isFinite(item.confidence) ? item.confidence : null;
+    for (const token of tokenize(item.word, spaced)) tokens.push({ ...token, confidence });
+  }
+  return tokens;
 }
 
 /**
@@ -126,20 +142,34 @@ const STATUS = { same: 'same', replace: 'replaced', delete: 'missing', insert: '
  * WER may exceed 1 (insertions count) and is a transcript match metric, not a
  * pronunciation score.
  */
-function compareTranscript(referenceText, recognizedText, { spaced = true } = {}) {
+function compareTranscript(referenceText, recognizedText, { spaced = true, words: recognizedWords = null } = {}) {
   const reference = tokenize(referenceText, spaced);
-  const transcript = tokenize(recognizedText, spaced);
+  const usableWords = Array.isArray(recognizedWords)
+    ? recognizedWords.filter(item => item !== null && typeof item === 'object' && typeof item.word === 'string' && item.word.trim() !== '')
+    : [];
+  // Use the provider's word list only when it actually carries confidence: otherwise
+  // its tokenisation may differ from the transcript the learner sees, for no gain.
+  const transcript = usableWords.some(item => typeof item.confidence === 'number')
+    ? tokenizeWords(usableWords, spaced)
+    : tokenize(recognizedText, spaced);
   const words = [];
   const counts = { same: 0, replaced: 0, missing: 0, extra: 0 };
+  const heardWord = (text, status, heard, confidence) => {
+    const word = { text, status, heard };
+    if (typeof confidence !== 'number') return word;
+    word.confidence = confidence;
+    if (status === 'same' && confidence < LOW_CONFIDENCE) word.unsure = true;
+    return word;
+  };
   for (const operation of align(reference.map(token => token.norm), transcript.map(token => token.norm))) {
     const status = STATUS[operation.op];
     counts[status] += 1;
     if (status === 'extra') {
-      words.push({ text: transcript[operation.b].text, status, heard: transcript[operation.b].text });
+      words.push(heardWord(transcript[operation.b].text, status, transcript[operation.b].text, transcript[operation.b].confidence));
     } else if (status === 'same') {
-      words.push({ text: reference[operation.a].text, status, heard: transcript[operation.b].text });
+      words.push(heardWord(reference[operation.a].text, status, transcript[operation.b].text, transcript[operation.b].confidence));
     } else if (status === 'replaced') {
-      words.push({ text: reference[operation.a].text, status, heard: transcript[operation.b].text });
+      words.push(heardWord(reference[operation.a].text, status, transcript[operation.b].text, transcript[operation.b].confidence));
     } else {
       words.push({ text: reference[operation.a].text, status });
     }
@@ -155,7 +185,8 @@ function compareTranscript(referenceText, recognizedText, { spaced = true } = {}
     wordCount,
     wer: wordCount === 0 ? null : edits / wordCount,
     matchRate: wordCount === 0 ? null : counts.same / wordCount,
+    confidenceAvailable: transcript.some(token => typeof token.confidence === 'number'),
   };
 }
 
-module.exports = { compareTranscript, tokenize, align, normalizePiece };
+module.exports = { compareTranscript, tokenize, tokenizeWords, align, normalizePiece, LOW_CONFIDENCE };

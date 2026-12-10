@@ -119,3 +119,23 @@ test('what was heard keeps the transcript spelling for the tooltip', () => {
   const result = compare('I would like coffee.', 'I would like tea.');
   assert.equal(result.words.at(-1).heard, 'tea.');
 });
+
+test('low word confidence is a hint and does not change the transcript match', () => {
+  const words = [
+    { word: 'I', confidence: 0.99 }, { word: 'would', confidence: 0.9 }, { word: 'like', confidence: 0.8 },
+    { word: 'a', confidence: 0.7 }, { word: 'cup', confidence: 0.9 }, { word: 'of', confidence: 0.9 },
+    { word: 'coffee.', confidence: 0.3 },
+  ];
+  const result = compare('I would like a cup of coffee.', 'I would like a cup of coffee.', { words });
+  assert.deepEqual(result.counts, { same: 7, replaced: 0, missing: 0, extra: 0 });
+  assert.equal(result.matchRate, 1);
+  assert.equal(result.confidenceAvailable, true);
+  assert.deepEqual(result.words.at(-1), { text: 'coffee.', status: 'same', heard: 'coffee.', confidence: 0.3, unsure: true });
+  assert.equal(result.words[0].unsure, undefined);
+});
+
+test('without word confidence there are no unsure marks', () => {
+  const result = compare('I would like a cup of coffee.', 'I would like a cup of coffee.');
+  assert.equal(result.confidenceAvailable, false);
+  assert.equal(result.words.some(word => word.unsure), false);
+});

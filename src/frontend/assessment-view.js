@@ -3,7 +3,7 @@ import { markWords, matchLine } from './word-marking.js';
 import { mark, t } from './i18n.js';
 import { LANGUAGES } from './languages.js';
 
-const STATUS_TITLES = { good: '', wrong: mark('Heard as a different word'), missed: mark('Not in the transcript'), extra: mark('Extra word in the transcript') };
+const STATUS_TITLES = { good: '', wrong: mark('Heard as a different word'), missed: mark('Not in the transcript'), extra: mark('Extra word in the transcript'), unsure: mark('The transcriber was unsure of this word') };
 
 /**
  * Shows one transcript comparison: the reference sentence with each word
@@ -22,6 +22,12 @@ export function renderComparison(parent, comparison, language) {
   parent.replaceChildren(sentence, el('p', 'se-muted', matchLine(comparison)));
   if (typeof comparison?.recognizedText === 'string' && comparison.recognizedText !== '') {
     parent.append(el('p', 'se-muted', t('Transcript: {text}', { text: comparison.recognizedText })));
+  }
+  if (comparison?.words?.some(word => word.unsure)) {
+    parent.append(el('p', 'se-muted se-note', t('A dotted underline means the transcriber was unsure of the word. It is a hint, not a pronunciation score.')));
+  }
+  if (comparison?.confidenceAvailable === false) {
+    parent.append(el('p', 'se-muted se-note', t('This transcription model does not report word confidence. A model that does, such as Azure LLM Speech, lets the plugin flag uncertain words.')));
   }
   parent.append(el('p', 'se-muted se-note', t('This compares the transcript with the reference text. Pronunciation, phonemes and prosody are not measured.')));
 }

@@ -45,6 +45,29 @@ test('sends base64 WAV and the language, then returns the transcript and usage',
   assert.equal(body.response_format, 'json');
 });
 
+test('a detailed request asks for word timestamps and keeps word confidence', async () => {
+  const body = {
+    text: 'Hello there.',
+    words: [
+      { word: 'Hello', start: 0, end: 0.4, confidence: 0.98 },
+      { word: 'there', start: 0.5, end: 0.9 },
+      { word: '', confidence: 0.5 },
+      'not an object',
+    ],
+    usage: { seconds: 1 },
+  };
+  const { promise, calls } = transcribe([['/audio/transcriptions', { status: 200, body, contentType: 'application/json' }]], { detailed: true });
+  const result = await promise;
+  assert.deepEqual(result.words, [
+    { word: 'Hello', start: 0, end: 0.4, confidence: 0.98 },
+    { word: 'there', start: 0.5, end: 0.9, confidence: null },
+  ]);
+  const request = JSON.parse(calls[0].init.body);
+  assert.equal(request.response_format, 'verbose_json');
+  assert.deepEqual(request.timestamp_granularities, ['word']);
+  assert.equal(request.model, 'openai/whisper-1');
+});
+
 test('the reference sentence is never sent as a prompt', async () => {
   const { promise, calls } = transcribe([['/audio/transcriptions', ok()]]);
   await promise;
