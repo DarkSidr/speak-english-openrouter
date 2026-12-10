@@ -6,9 +6,9 @@ import { mountLanguageRows, pairLine } from './language-pair.js';
 
 function missingSetup(state) {
   const missing = [];
-  if (!state.secrets.openRouterKey) missing.push(t('还没有填 OpenRouter API 密钥，语音合成和转写都用不了。'));
-  if (!state.settings.ttsModel) missing.push(t('还没有选择语音模型，新段落无法合成语音。'));
-  if (!state.settings.sttModel) missing.push(t('还没有选择转写模型，跟读时无法比对。'));
+  if (!state.secrets.openRouterKey) missing.push(t('The OpenRouter API key is missing, so speech synthesis and transcription cannot be used.'));
+  if (!state.settings.ttsModel) missing.push(t('No speech model is selected, so new passages cannot get audio.'));
+  if (!state.settings.sttModel) missing.push(t('No transcription model is selected, so recordings cannot be compared.'));
   return missing;
 }
 
@@ -18,7 +18,7 @@ function renderNotices(app, parent, signal) {
   if (missing.length === 0) return;
   const box = el('div', 'se-notice');
   for (const line of missing) box.append(el('p', '', line));
-  app.ui.button(box, t('打开设置'), () => app.ctx.app.openSettings(), signal);
+  app.ui.button(box, t('Open settings'), () => app.ctx.app.openSettings(), signal);
   parent.append(box);
 }
 
@@ -31,21 +31,21 @@ function renderLanguages(app, parent, signal, error, redraw) {
   if (app.state.settings.languagesConfirmed) return;
   const box = el('div', 'se-notice');
   const actions = el('div', 'se-actions');
-  box.append(el('p', 'se-label', t('练习语言')), el('p', '', pairLine(app.state.settings)), el('p', 'se-muted', t('新段落会从母语翻译成学习语言。以后可以在插件设置里改。')), actions);
+  box.append(el('p', 'se-label', t('Practice languages')), el('p', '', pairLine(app.state.settings)), el('p', 'se-muted', t('New passages are translated from your language into the language you practise. You can change this later in the plugin settings.')), actions);
   parent.append(box);
   /** Remembers that the learner has answered. Resolves to whether that worked. */
   const remember = async () => {
     try { app.setState(await app.call('save-settings', { languagesConfirmed: true })); return true; }
     catch (cause) { if (!signal.aborted) error.show(cause); return false; }
   };
-  app.ui.button(actions, t('确认'), async () => { if (await remember() && !signal.aborted) redraw(); }, signal, { variant: 'default' });
-  app.ui.button(actions, t('修改'), async () => {
+  app.ui.button(actions, t('Confirm'), async () => { if (await remember() && !signal.aborted) redraw(); }, signal, { variant: 'default' });
+  app.ui.button(actions, t('Change'), async () => {
     if (!(await remember()) || signal.aborted) return;
-    box.replaceChildren(el('p', 'se-label', t('练习语言')));
+    box.replaceChildren(el('p', 'se-label', t('Practice languages')));
     mountLanguageRows(app, box, signal, error);
     const done = el('div', 'se-actions');
     box.append(done);
-    app.ui.button(done, t('完成'), redraw, signal, { variant: 'default' });
+    app.ui.button(done, t('Done'), redraw, signal, { variant: 'default' });
   }, signal);
 }
 
@@ -56,12 +56,12 @@ function renderReview(app, parent, signal) {
   if (review.scheduled === 0) return;
   const canWait = review.waiting.length > 0 && review.doneToday < review.limit;
   const box = el('div', 'se-notice se-review');
-  box.append(el('p', 'se-label', t('到期复习')));
-  box.append(el('p', '', review.dueIds.length > 0 ? t('现在有 {count} 句到期。', { count: review.dueIds.length }) : t('现在没有到期的句子。')));
-  if (canWait) box.append(el('p', '', t('{count} 句刚才没说出来，10 分钟后再来一次。', { count: review.waiting.length })));
-  if (review.postponed > 0) box.append(el('p', '', t('另有 {count} 句超过每日上限，顺延到明天。', { count: review.postponed })));
-  box.append(el('p', 'se-muted', t('今天已复习 {done}/{limit} 次 · 复习中的句子共 {scheduled} 句', { done: review.doneToday, limit: review.limit, scheduled: review.scheduled })));
-  app.ui.button(box, t('开始复习'), () => app.go({ name: 'review' }), signal, { variant: 'default', disabled: review.dueIds.length === 0 && !canWait });
+  box.append(el('p', 'se-label', t('Due reviews')));
+  box.append(el('p', '', review.dueIds.length > 0 ? t('{count} sentences are due now.', { count: review.dueIds.length }) : t('Nothing is due right now.')));
+  if (canWait) box.append(el('p', '', t('{count} sentences you just missed come back after 10 minutes.', { count: review.waiting.length })));
+  if (review.postponed > 0) box.append(el('p', '', t('{count} more sentences are over the daily limit and moved to tomorrow.', { count: review.postponed })));
+  box.append(el('p', 'se-muted', t('{done}/{limit} reviews done today · {scheduled} sentences in review', { done: review.doneToday, limit: review.limit, scheduled: review.scheduled })));
+  app.ui.button(box, t('Start review'), () => app.go({ name: 'review' }), signal, { variant: 'default', disabled: review.dueIds.length === 0 && !canWait });
   parent.append(box);
 }
 
@@ -72,12 +72,27 @@ function renderExercises(app, parent, signal) {
   if (listenable === 0) return;
   const respondable = respondablePassages(app.state).length;
   const box = el('div', 'se-notice se-review');
-  box.append(el('p', 'se-label', t('可选练习')), el('p', 'se-muted', t('不排期，想练就练。只听一遍：每句只放一遍，看能不能当场听懂。接话：听到问句，用背过的话回答。')));
+  box.append(el('p', 'se-label', t('Optional exercises')), el('p', 'se-muted', t('Not scheduled; practise whenever you like. Listen once: each sentence is played a single time, to see whether you understand it on the spot. Respond: hear a question and answer with what you have memorized.')));
   const actions = el('div', 'se-actions');
   box.append(actions);
-  app.ui.button(actions, t('只听一遍'), () => app.go({ name: 'listen' }), signal);
-  app.ui.button(actions, t('接话'), () => app.go({ name: 'respond' }), signal, { disabled: respondable === 0 });
-  if (respondable === 0) box.append(el('p', 'se-muted', t('接话还用不了：需要一段话的句子全部进入复习，并在段落页生成问句。')));
+  app.ui.button(actions, t('Listen once'), () => app.go({ name: 'listen' }), signal);
+  app.ui.button(actions, t('Respond'), () => app.go({ name: 'respond' }), signal, { disabled: respondable === 0 });
+  if (respondable === 0) box.append(el('p', 'se-muted', t('Respond is not available yet: a passage needs all its sentences in review, and questions generated on its page.')));
+  parent.append(box);
+}
+
+/** Read-aloud check: a fragment is read aloud, transcribed, compared and analysed, and the result is kept. */
+function renderReadCheck(app, parent, signal) {
+  parent.replaceChildren();
+  const { settings, secrets } = app.state;
+  const ready = Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '';
+  const box = el('div', 'se-notice se-review');
+  box.append(el('p', 'se-label', t('Read-aloud check')));
+  box.append(el('p', 'se-muted', t('Read a fragment aloud: the transcript marks the words you were heard saying differently, and an AI coach lists what to improve. Every check is saved, so you can take the weak spots to the AI teacher later.')));
+  const actions = el('div', 'se-actions');
+  box.append(actions);
+  app.ui.button(actions, t('Start a read-aloud check'), () => app.go({ name: 'readcheck' }), signal, { variant: 'default', disabled: !ready });
+  if (!ready) box.append(el('p', 'se-muted', t('Fill in the key, a transcription model and a pronunciation-analysis model first.')));
   parent.append(box);
 }
 
@@ -87,12 +102,12 @@ function renderConversation(app, parent, signal) {
   const { settings, secrets } = app.state;
   const ready = secrets.openRouterKey && settings.ttsModel !== '' && settings.sttModel !== '';
   const box = el('div', 'se-notice se-review');
-  box.append(el('p', 'se-label', t('自由对话')));
-  box.append(el('p', 'se-muted', t('不带段落地自由聊天：你说一句，模型回答并读给你听，还会轻轻纠正你的说法。每一轮都会产生语音和模型费用。')));
+  box.append(el('p', 'se-label', t('Free conversation')));
+  box.append(el('p', 'se-muted', t('Free conversation without a passage: you say a sentence, the model answers and reads its reply aloud, and it gently corrects your wording. Every turn costs speech and model credit.')));
   const actions = el('div', 'se-actions');
   box.append(actions);
-  app.ui.button(actions, t('开始自由对话'), () => app.go({ name: 'conversation' }), signal, { variant: 'default', disabled: !ready });
-  if (!ready) box.append(el('p', 'se-muted', t('先填好密钥、合成模型和转写模型。')));
+  app.ui.button(actions, t('Start a free conversation'), () => app.go({ name: 'conversation' }), signal, { variant: 'default', disabled: !ready });
+  if (!ready) box.append(el('p', 'se-muted', t('Fill in the key, a synthesis model and a transcription model first.')));
   parent.append(box);
 }
 
@@ -107,7 +122,7 @@ function passageRow(app, passage) {
 function renderPassages(app, parent) {
   parent.replaceChildren();
   if (app.state.passages.length === 0) {
-    parent.append(el('p', 'se-muted', t('还没有段落。点「新段落」，写下你想说的话。')));
+    parent.append(el('p', 'se-muted', t('No passages yet. Click "New passage" and write down what you want to say.')));
     return;
   }
   for (const passage of app.state.passages) parent.append(passageRow(app, passage));
@@ -117,15 +132,16 @@ function renderPassages(app, parent) {
 export function homeScreen(app, root, signal) {
   // The host already shows the view's name above this screen.
   const header = el('div', 'se-header');
-  header.append(el('h2', 'se-title', t('我的段落')));
-  app.ui.button(header, t('新段落'), () => app.go({ name: 'intake' }), signal, { variant: 'default' });
+  header.append(el('h2', 'se-title', t('My passages')));
+  app.ui.button(header, t('New passage'), () => app.go({ name: 'intake' }), signal, { variant: 'default' });
   const languages = el('div');
   const notices = el('div');
   const review = el('div');
   const exercises = el('div');
   const conversation = el('div');
+  const readCheck = el('div');
   const passages = el('div', 'se-passages');
-  root.append(languages, notices, review, exercises, conversation, header);
+  root.append(languages, notices, review, exercises, conversation, readCheck, header);
   const error = errorLine(root);
   root.append(passages);
 
@@ -139,6 +155,7 @@ export function homeScreen(app, root, signal) {
     renderReview(app, review, buttons.signal);
     renderExercises(app, exercises, buttons.signal);
     renderConversation(app, conversation, buttons.signal);
+    renderReadCheck(app, readCheck, buttons.signal);
     renderPassages(app, passages);
   };
   render();

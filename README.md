@@ -24,7 +24,7 @@ are never read or copied: text operations use the model configuration that is
 already there.
 
 - LearnHarness plugin `apiVersion: 1`, `minAppVersion: 0.7.0`
-- Interface in Chinese and English, 33 practice languages
+- English interface, 33 practice languages
 - New profiles start with Russian → English (US)
 - Licence: AGPL-3.0-only; the FSRS-6 scheduler is MIT (see
   [`FSRS-LICENSE.txt`](./FSRS-LICENSE.txt))
@@ -143,9 +143,7 @@ Then:
   it, shows the recording's peak level and the same word comparison used in
   practice (paid).
 
-Screens are in Chinese by default; the settings page can switch the interface to
-English. Changing the interface language updates the page immediately, while the
-sidebar entry and the page title update after restarting LearnHarness.
+The interface is English-only.
 
 ## Using it
 
@@ -216,6 +214,34 @@ the model.
 Each turn costs three calls: transcription (OpenRouter), the text model
 (LearnHarness), and synthesis (OpenRouter). **Finish conversation** shows the
 collected corrections; the conversation itself is not saved.
+
+### Read-aloud check
+
+**Start a read-aloud check** (under Free conversation on the daily-practice
+home) turns any fragment into a reading exercise without a passage or a
+schedule. Paste a dialogue or a short text from a textbook — or pick one of your
+passages to fill the field — and read it aloud. The take is capped at two
+minutes. The plugin then:
+
+- transcribes the recording and compares the transcript with the text word by
+  word (the same comparison as shadowing, so it describes the **transcript**,
+  not pronunciation);
+- sends the recording and the whole text to the chosen pronunciation-analysis
+  model, which estimates accuracy, fluency and completeness and names up to
+  eight words or phrases worth working on, with one tip each;
+- keeps the text, the comparison, the model's feedback and the recording
+  details in a history of the last 20 checks.
+
+The history is on the same screen: open a past check to see its marked words and
+tips, **Clear check history** removes it, and **Take the weak spots to the
+teacher** opens a new LearnHarness lesson whose first message lists the latest
+checks and their problem words, so the teacher can drill them with you. The
+teacher button appears when the app supports lessons and a strong model is
+configured.
+
+The check needs the OpenRouter key, a transcription model and a
+pronunciation-analysis model; the home card stays disabled and says which one is
+missing. Every check is two paid calls: transcription and analysis.
 
 Old audio is **not** re-generated when you change the model or voice: existing
 recordings stay until you ask for new ones. On a passage screen,
@@ -297,25 +323,29 @@ limits are documented in the code and are visible in the UI wording.
 The default profile is **Russian → English (US)**. Either side can be changed to
 any of 33 languages in the settings; the plugin swaps the two if you pick the
 language the other side already has, and the reading-speed default follows the
-native language. The original Chinese → English prompt pair and its checks are
-kept, so imported passages in that pair behave as before. Existing passages keep
-the language pair they were created with, even after the settings change.
+native language. Existing passages keep the language pair they were created
+with, even after the settings change.
 
 ## Data, privacy and migration
 
 - Everything lives in `<data>/plugins/speak-english-openrouter/data/`:
-  `store.json` (passages, sentences, attempts, settings), `secrets.json` (the
-  OpenRouter key, `0600`), `audio/` (synthesized sentence and question audio),
-  `readings/` (whole-passage recordings) and `catalog.json` (the 24-hour model
-  catalog cache).
+  `store.json` (passages, sentences, attempts, reading checks, settings),
+  `secrets.json` (the OpenRouter key, `0600`), `audio/` (synthesized sentence
+  and question audio), `readings/` (whole-passage recordings) and
+  `catalog.json` (the 24-hour model catalog cache).
+- A read-aloud check stores the text you read, the transcript comparison and the
+  model's feedback, but not the recording itself; the last 20 checks are kept.
 - Each stored sentence audio record keeps the synthesis model, voice and mime
   type it was made with, so a model change never silently re-bills old audio.
 - Browser storage: the plugin does not keep audio or the key in
   `localStorage`/`sessionStorage`; a key typed in settings is sent to the
   plugin backend and is never rendered back into the page.
 - Sent to OpenRouter: the sentence text and chosen voice for synthesis; the
-  recording for transcription. Text translation/explanations go through your
-  LearnHarness model configuration, not OpenRouter.
+  recording for transcription; for a read-aloud check, the recording and the
+  text you read go to the analysis model you chose. Text
+  translation/explanations go through your LearnHarness model configuration,
+  not OpenRouter. Taking weak spots to the teacher sends their summary to your
+  LearnHarness teacher session.
 - No telemetry; no other network calls.
 
 ### Importing practice data from an earlier installation
@@ -341,7 +371,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 254 tests, node:test, no network and no paid calls
+npm test          # 260 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
@@ -349,6 +379,10 @@ npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
 
 The package script is manifest-driven: the ZIP contains `<id>/dist/...` and
 unzipping it into `<data>/plugins/` installs the plugin.
+
+Interface text is written in English and passed through `t()`.
+`src/frontend/en.js` holds just the English plurals that depend on a number;
+every other string is used as written. Add a new string with `t('English text')`.
 
 ### Branches, CI and releases
 

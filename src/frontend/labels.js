@@ -1,11 +1,11 @@
 import { locale, mark, t } from './i18n.js';
 import { languageName } from './languages.js';
 
-export const REGISTER_LABELS = { formal: mark('正式（组会）'), casual: mark('口语（闲聊）') };
-export const VERSION_LABELS = { sentences: '', brief: mark('简短版'), elaborate: mark('展开版') };
+export const REGISTER_LABELS = { formal: mark('Formal (group meeting)'), casual: mark('Casual (small talk)') };
+export const VERSION_LABELS = { sentences: '', brief: mark('Short version'), elaborate: mark('Longer version') };
 
 /** What a card says above its cue: the setting the sentence is for, and the language to say it in. */
-export const cueHeading = passage => `${t('场景：{register}', { register: t(REGISTER_LABELS[passage.register]) })} · ${languageName(passage.targetLanguage)}`;
+export const cueHeading = passage => `${t('Setting: {register}', { register: t(REGISTER_LABELS[passage.register]) })} · ${languageName(passage.targetLanguage)}`;
 
 export function passageDate(createdAt) {
   return new Date(createdAt).toLocaleDateString(locale(), { month: 'long', day: 'numeric' });
@@ -13,8 +13,8 @@ export function passageDate(createdAt) {
 
 export function passageSummary(passage) {
   const withAudio = passage.sentences.filter(sentence => sentence.audio).length;
-  const parts = [passageDate(passage.createdAt), languageName(passage.targetLanguage), t(REGISTER_LABELS[passage.register]), t(VERSION_LABELS[passage.version]), t('{count} 句', { count: passage.sentences.length })];
-  if (withAudio < passage.sentences.length) parts.push(t('语音 {done}/{total}', { done: withAudio, total: passage.sentences.length }));
+  const parts = [passageDate(passage.createdAt), languageName(passage.targetLanguage), t(REGISTER_LABELS[passage.register]), t(VERSION_LABELS[passage.version]), t('{count} sentences', { count: passage.sentences.length })];
+  if (withAudio < passage.sentences.length) parts.push(t('audio {done}/{total}', { done: withAudio, total: passage.sentences.length }));
   return parts.filter(Boolean).join(' · ');
 }
 

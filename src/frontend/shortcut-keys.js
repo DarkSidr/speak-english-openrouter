@@ -6,7 +6,7 @@ import { mark, t } from './i18n.js';
  * the keys do not move with the keyboard layout; `glyph` is what the hint line shows.
  */
 export const SHORTCUTS = [
-  { role: 'record', codes: ['Space'], glyph: mark('空格') },
+  { role: 'record', codes: ['Space'], glyph: mark('Space') },
   { role: 'reference', codes: ['KeyR'], glyph: 'R' },
   { role: 'mine', codes: ['KeyM'], glyph: 'M' },
   { role: 'slow', codes: ['KeyS'], glyph: 'S' },
@@ -26,7 +26,7 @@ export function roleForKey({ code, metaKey, ctrlKey, altKey, isComposing, keyCod
   return ROLE_BY_CODE.get(code) ?? null;
 }
 
-/** A button label without its decoration ("▶ 原声" → "原声", "下一句 →" → "下一句"). */
+/** A button label without its decoration ("▶ Reference" → "Reference", "Next →" → "Next"). */
 export function plainLabel(label) {
   return label.replace(/^[▶●■←]\s*/u, '').replace(/\s*→$/u, '');
 }

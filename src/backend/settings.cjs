@@ -1,11 +1,10 @@
 'use strict';
 
-const { t, mark, LANGUAGES: INTERFACE_LANGUAGES } = require('./messages.cjs');
+const { t, mark } = require('./messages.cjs');
 const { LANGUAGES, DEFAULT_NATIVE, DEFAULT_TARGET, DEFAULT_READING_SPEED, isLanguage } = require('./languages.cjs');
 const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
 
 /**
- * language               interface language, 'zh' or 'en'
  * nativeLanguage         the learner's own language, in which new passages are written
  * targetLanguage         the language new passages are turned into and practised in
  * languagesConfirmed     whether the learner has confirmed or changed the two languages above
@@ -29,7 +28,6 @@ const { isModelId, isVoiceValue } = require('./speech/catalog.cjs');
  * autoFeedback           run the pronunciation analysis automatically after every scored shadowing take
  */
 const defaultSettings = () => ({
-  language: 'zh',
   nativeLanguage: DEFAULT_NATIVE,
   targetLanguage: DEFAULT_TARGET,
   languagesConfirmed: false,
@@ -66,30 +64,29 @@ const CEFR_LEVELS = Object.freeze(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
 const VAD_SENSITIVITIES = Object.freeze(['low', 'medium', 'high']);
 
 const RULES = {
-  language: [value => INTERFACE_LANGUAGES.includes(value), mark('界面语言只能是中文或英文。')],
-  nativeLanguage: [isLanguage, mark('不支持这种语言。')],
-  targetLanguage: [isLanguage, mark('不支持这种语言。')],
-  languagesConfirmed: [value => typeof value === 'boolean', mark('设置格式不对。')],
-  modelOverride: [value => value === null || isModel(value), mark('翻译模型无效。')],
-  ttsModel: [value => isOptional(value, isModelId), mark('语音模型应为 OpenRouter 的模型 ID，例如 author/model。')],
-  ttsVoice: [value => isOptional(value, isVoiceValue), mark('声音应为该模型提供的声音 ID。')],
-  questionVoice: [value => isOptional(value, isVoiceValue), mark('问句的声音应为该模型提供的声音 ID。')],
-  sttModel: [value => isOptional(value, isModelId), mark('转写模型应为 OpenRouter 的模型 ID，例如 author/model。')],
-  feedbackModel: [value => isOptional(value, isModelId), mark('发音分析模型应为 OpenRouter 的模型 ID，例如 author/model。')],
-  retention: [value => inRange(value, 0.7, 0.99), mark('目标保持率应在 70% 到 99% 之间。')],
-  dailyReviewLimit: [value => wholeInRange(value, 1, 500), mark('每日复习上限应为 1 到 500 的整数。')],
-  readingSpeed: [value => inRange(value, 1, 20), mark('读题速度应在 1 到 20 之间。')],
-  startAllowanceSeconds: [value => inRange(value, 0, 30), mark('思考时间应在 0 到 30 秒之间。')],
-  speakingTimeFactor: [value => inRange(value, 1, 5), mark('说话时限应为原声时长的 1 到 5 倍。')],
-  cefrLevel: [value => CEFR_LEVELS.includes(value), mark('对话难度应为 A1 到 C2 之一。')],
-  explainAfterFailures: [value => wholeInRange(value, 1, 20), mark('提示讲解的次数应为 1 到 20 的整数。')],
-  handsFree: [value => typeof value === 'boolean', mark('设置格式不对。')],
-  vadSilenceMs: [value => wholeInRange(value, 500, 5000), mark('静音时长应为 500 到 5000 毫秒的整数。')],
-  vadMinSpeechMs: [value => wholeInRange(value, 100, 2000), mark('最短语音应为 100 到 2000 毫秒的整数。')],
-  vadSensitivity: [value => VAD_SENSITIVITIES.includes(value), mark('灵敏度只能是 low、medium 或 high。')],
-  vadMaxMs: [value => wholeInRange(value, 10000, 300000), mark('最长录音应为 10 到 300 秒之间。')],
-  vadPreRollMs: [value => wholeInRange(value, 0, 2000), mark('预录缓冲应为 0 到 2000 毫秒的整数。')],
-  autoFeedback: [value => typeof value === 'boolean', mark('设置格式不对。')],
+  nativeLanguage: [isLanguage, mark('This language is not supported.')],
+  targetLanguage: [isLanguage, mark('This language is not supported.')],
+  languagesConfirmed: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
+  modelOverride: [value => value === null || isModel(value), mark('The model is not valid.')],
+  ttsModel: [value => isOptional(value, isModelId), mark('The speech model must be an OpenRouter model id such as author/model.')],
+  ttsVoice: [value => isOptional(value, isVoiceValue), mark('The voice must be a voice id published by this model.')],
+  questionVoice: [value => isOptional(value, isVoiceValue), mark('The question voice must be a voice id published by this model.')],
+  sttModel: [value => isOptional(value, isModelId), mark('The transcription model must be an OpenRouter model id such as author/model.')],
+  feedbackModel: [value => isOptional(value, isModelId), mark('The pronunciation-analysis model must be an OpenRouter model id such as author/model.')],
+  retention: [value => inRange(value, 0.7, 0.99), mark('The target retention must be between 70% and 99%.')],
+  dailyReviewLimit: [value => wholeInRange(value, 1, 500), mark('The daily review limit must be a whole number from 1 to 500.')],
+  readingSpeed: [value => inRange(value, 1, 20), mark('The reading speed must be between 1 and 20.')],
+  startAllowanceSeconds: [value => inRange(value, 0, 30), mark('The thinking time must be between 0 and 30 seconds.')],
+  speakingTimeFactor: [value => inRange(value, 1, 5), mark('The speaking limit must be 1 to 5 times the reference length.')],
+  cefrLevel: [value => CEFR_LEVELS.includes(value), mark('The conversation level must be one of A1 to C2.')],
+  explainAfterFailures: [value => wholeInRange(value, 1, 20), mark('The number of misses before an explanation is suggested must be a whole number from 1 to 20.')],
+  handsFree: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
+  vadSilenceMs: [value => wholeInRange(value, 500, 5000), mark('The silence duration must be a whole number from 500 to 5000 ms.')],
+  vadMinSpeechMs: [value => wholeInRange(value, 100, 2000), mark('The minimum speech duration must be a whole number from 100 to 2000 ms.')],
+  vadSensitivity: [value => VAD_SENSITIVITIES.includes(value), mark('The sensitivity must be low, medium or high.')],
+  vadMaxMs: [value => wholeInRange(value, 10000, 300000), mark('The maximum recording duration must be between 10 and 300 seconds.')],
+  vadPreRollMs: [value => wholeInRange(value, 0, 2000), mark('The pre-roll buffer must be a whole number from 0 to 2000 ms.')],
+  autoFeedback: [value => typeof value === 'boolean', mark('The settings are not in the right format.')],
 };
 
 /**
@@ -104,10 +101,10 @@ function settlePracticeLanguages(current, next, patch) {
   const setsTarget = Object.hasOwn(patch, 'targetLanguage');
   if (!setsNative && !setsTarget) return;
   if (next.nativeLanguage === next.targetLanguage) {
-    if (setsNative && setsTarget) throw new Error(t('母语和学习语言不能相同。'));
+    if (setsNative && setsTarget) throw new Error(t('Your language and the language you practise must be different.'));
     if (setsNative) next.targetLanguage = current.nativeLanguage;
     else next.nativeLanguage = current.targetLanguage;
-    if (next.nativeLanguage === next.targetLanguage) throw new Error(t('母语和学习语言不能相同。'));
+    if (next.nativeLanguage === next.targetLanguage) throw new Error(t('Your language and the language you practise must be different.'));
   }
   const changed = next.nativeLanguage !== current.nativeLanguage || next.targetLanguage !== current.targetLanguage;
   if (next.nativeLanguage !== current.nativeLanguage && !Object.hasOwn(patch, 'readingSpeed')) next.readingSpeed = DEFAULT_READING_SPEED[LANGUAGES[next.nativeLanguage].readBy];
@@ -116,11 +113,11 @@ function settlePracticeLanguages(current, next, patch) {
 
 /** Merges `patch` into `current` and returns the result, or throws an Error whose message names the bad field. */
 function applySettingsPatch(current, patch) {
-  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error(t('设置格式不对。'));
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error(t('The settings are not in the right format.'));
   const next = { ...current };
   for (const [key, value] of Object.entries(patch)) {
     const rule = RULES[key];
-    if (!rule) throw new Error(t('不支持的设置项：{key}', { key }));
+    if (!rule) throw new Error(t('Unsupported setting: {key}', { key }));
     if (!rule[0](value)) throw new Error(t(rule[1]));
     next[key] = key === 'modelOverride' && value ? { provider: value.provider, id: value.id } : value;
   }

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { parseFeedback, requestPronunciationFeedback, FEEDBACK_PATH } = require('../src/backend/speech/feedback.cjs');
+const { parseFeedback, requestPronunciationFeedback, requestReadingFeedback, READING_MAX_WORDS, FEEDBACK_PATH } = require('../src/backend/speech/feedback.cjs');
 const { fakeFetchRoutes } = require('./helpers.cjs');
 
 const KEY = 'sk-or-v1-test-key-0123456789';
@@ -87,4 +87,24 @@ test('a feedback request sends the recording as audio input and asks for JSON', 
   });
   assert.match(body.messages[1].content[0].text, /I'm running late\./);
   assert.match(body.messages[1].content[0].text, /American English/);
+});
+
+test('a reading check keeps more words to work on and sends the whole text', async () => {
+  const words = Array.from({ length: 10 }, (_, index) => ({ word: `w${index}`, issue: 'vowel', tip: 'x' }));
+  const { fetchImpl, calls } = fakeFetchRoutes([
+    [FEEDBACK_PATH, { body: bodyWith(JSON.stringify({ accuracy: 88, fluency: 71, completeness: 96, summary: 'Good pace.', words })), contentType: 'application/json' }],
+  ]);
+  const feedback = await requestReadingFeedback({
+    wav: new Uint8Array([82, 73, 70, 70]),
+    referenceText: 'First line.\nSecond line.',
+    languageFull: 'American English',
+    modelId: 'google/gemini-3.8-flash',
+    key: KEY,
+    fetchImpl,
+  });
+  assert.equal(feedback.words.length, READING_MAX_WORDS);
+  assert.equal(READING_MAX_WORDS, 8);
+  const body = JSON.parse(calls[0].init.body);
+  assert.match(body.messages[0].content, /short text aloud/);
+  assert.match(body.messages[1].content[0].text, /First line\.\nSecond line\./);
 });

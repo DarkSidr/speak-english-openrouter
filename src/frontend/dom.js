@@ -76,7 +76,7 @@ export function createUi(ctx, shortcuts = null) {
     const handle = button(parent, label, async () => {
       if (Date.now() < armedUntil) { armedUntil = 0; await action(); return; }
       armedUntil = Date.now() + CONFIRM_MS;
-      handle.update({ label: t('再点一次确认') });
+      handle.update({ label: t('Click again to confirm') });
       setTimeout(() => { if (!signal.aborted) handle.update({ label }); }, CONFIRM_MS);
     }, signal, options);
     return handle;

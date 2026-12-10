@@ -5,13 +5,13 @@ import { mountQuestions } from './question-section.js';
 import { mountLessonButtons } from './lesson-start.js';
 import { mark, t } from './i18n.js';
 
-const RECALL_NOTES = { scheduled: mark('已进入复习'), tomorrow: mark('明天再试背'), pending: '' };
+const RECALL_NOTES = { scheduled: mark('In review'), tomorrow: mark('Recall again tomorrow'), pending: '' };
 
 /** A line under a sentence saying where it stands: waiting for recall, or when it is next reviewed. */
 function recallNote(sentence) {
   const note = t(RECALL_NOTES[sentence.recall]);
   const dueDay = sentence.schedule?.dueDay;
-  return dueDay ? t('{note} · 下次 {month} 月 {day} 日', { note, month: Number(dueDay.slice(5, 7)), day: Number(dueDay.slice(8, 10)) }) : note;
+  return dueDay ? t('{note} · next on {month} {day}', { note, month: Number(dueDay.slice(5, 7)), day: Number(dueDay.slice(8, 10)) }) : note;
 }
 
 /**
@@ -32,7 +32,7 @@ export function passageScreen(app, root, signal, { passageId }) {
   let rows = lifetime(signal);
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   const summary = el('span', 'se-muted');
   header.append(summary);
   const study = el('div', 'se-actions se-study');
@@ -61,9 +61,9 @@ export function passageScreen(app, root, signal, { passageId }) {
 
   const playAll = guarded(() => playSentences(player, findPassage().sentences, { rate: rate(), onSentence: markPlaying }));
   const stopAll = () => { player.stop(); markPlaying(null); };
-  app.ui.button(listen, t('▶ 整段原声'), playAll, signal);
-  app.ui.button(listen, t('■ 停止'), stopAll, signal, { variant: 'ghost' });
-  app.keys.bind('reference', { run: () => (player.isPlaying() ? stopAll() : playAll()), label: t('整段原声') }, signal);
+  app.ui.button(listen, t('▶ Whole passage'), playAll, signal);
+  app.ui.button(listen, t('■ Stop'), stopAll, signal, { variant: 'ghost' });
+  app.keys.bind('reference', { run: () => (player.isPlaying() ? stopAll() : playAll()), label: t('Whole passage') }, signal);
   const rate = slowToggle(listen);
 
   async function synthesize(sentenceId, force) {
@@ -85,32 +85,32 @@ export function passageScreen(app, root, signal, { passageId }) {
     if (recallNote(sentence)) text.append(el('p', 'se-muted', recallNote(sentence)));
     const controls = el('div', 'se-sentence-controls');
     if (sentence.audio) {
-      app.ui.button(controls, t('▶ 原声'), guarded(async () => { markPlaying(null); await player.play(sentence.id, { rate: rate() }); }), rows.signal);
-      controls.append(el('span', 'se-muted', t('{seconds} 秒', { seconds: sentence.audio.seconds.toFixed(1) })));
-      app.ui.button(controls, t('重新合成'), guarded(() => synthesize(sentence.id, true)), rows.signal, { variant: 'ghost', disabled: synthesizing });
+      app.ui.button(controls, t('▶ Reference'), guarded(async () => { markPlaying(null); await player.play(sentence.id, { rate: rate() }); }), rows.signal);
+      controls.append(el('span', 'se-muted', t('{seconds} s', { seconds: sentence.audio.seconds.toFixed(1) })));
+      app.ui.button(controls, t('Synthesize again'), guarded(() => synthesize(sentence.id, true)), rows.signal, { variant: 'ghost', disabled: synthesizing });
     } else {
-      controls.append(el('span', 'se-muted', synthesizing ? t('等待合成…') : t('还没有语音')));
+      controls.append(el('span', 'se-muted', synthesizing ? t('Waiting for audio…') : t('No audio yet')));
     }
     row.append(el('span', 'se-sentence-number', String(index + 1)), text, controls);
     return row;
   }
 
   function renderStudy(passage) {
-    study.replaceChildren(el('span', 'se-muted', t('先学一遍（可选）')));
+    study.replaceChildren(el('span', 'se-muted', t('Study it first (optional)')));
     const go = name => () => app.go({ name, passageId });
-    app.ui.button(study, passage.diagnosis ? t('摸底结果') : t('摸底'), go(passage.diagnosis ? 'gaps' : 'diagnose'), rows.signal);
+    app.ui.button(study, passage.diagnosis ? t('Diagnostic results') : t('Diagnostic'), go(passage.diagnosis ? 'gaps' : 'diagnose'), rows.signal);
     study.append(lesson.element);
     lesson.refresh();
-    app.ui.button(study, passage.consolidation ? t('朗读和变速听（已做）') : t('朗读和变速听'), go('consolidate'), rows.signal);
+    app.ui.button(study, passage.consolidation ? t('Reading aloud and speed listening (done)') : t('Reading aloud and speed listening'), go('consolidate'), rows.signal);
   }
 
   function renderSteps(passage) {
     steps.replaceChildren();
     const pending = passage.sentences.filter(sentence => sentence.recall === 'pending').length;
     const go = name => () => app.go({ name, passageId });
-    app.ui.button(steps, t('分段跟读'), go('shadow'), rows.signal);
-    app.ui.button(steps, passage.firstReading ? t('完整跟读（已录过）') : t('完整跟读'), go('reading'), rows.signal);
-    app.ui.button(steps, pending > 0 ? t('试背（{count} 句）', { count: pending }) : t('试背'), go('recall'), rows.signal, { disabled: pending === 0 });
+    app.ui.button(steps, t('Shadowing'), go('shadow'), rows.signal);
+    app.ui.button(steps, passage.firstReading ? t('Read-along (recorded)') : t('Read-along'), go('reading'), rows.signal);
+    app.ui.button(steps, pending > 0 ? t('Recall ({count} sentences)', { count: pending }) : t('Recall'), go('recall'), rows.signal, { disabled: pending === 0 });
   }
 
   function render() {
@@ -123,7 +123,7 @@ export function passageScreen(app, root, signal, { passageId }) {
     list.replaceChildren(...passage.sentences.map(sentenceRow));
     retrySlot.replaceChildren();
     const missing = passage.sentences.filter(sentence => !sentence.audio).length;
-    if (missing > 0 && !synthesizing) app.ui.button(retrySlot, t('合成剩下的 {count} 句', { count: missing }), synthesizeMissing, rows.signal);
+    if (missing > 0 && !synthesizing) app.ui.button(retrySlot, t('Synthesize the remaining {count} sentences', { count: missing }), synthesizeMissing, rows.signal);
   }
 
   async function synthesizeMissing() {
@@ -135,7 +135,7 @@ export function passageScreen(app, root, signal, { passageId }) {
       for (const sentence of findPassage().sentences.filter(item => !item.audio)) {
         if (signal.aborted) return;
         const done = findPassage().sentences.filter(item => item.audio).length;
-        status.textContent = t('正在合成语音 {position}/{total}…', { position: done + 1, total });
+        status.textContent = t('Synthesizing audio {position}/{total}…', { position: done + 1, total });
         render();
         await synthesize(sentence.id, false);
       }
@@ -147,21 +147,21 @@ export function passageScreen(app, root, signal, { passageId }) {
     }
   }
 
-  app.ui.confirmButton(footer, t('删除这一段'), guarded(async () => {
+  app.ui.confirmButton(footer, t('Delete this passage'), guarded(async () => {
     const state = await app.call('delete-passage', { passageId });
     if (signal.aborted) return;
     app.setState(state);
     app.go({ name: 'home' });
   }), signal, { variant: 'ghost' });
 
-  app.ui.confirmButton(footer, t('按当前设置重新合成全部语音'), guarded(async () => {
+  app.ui.confirmButton(footer, t('Synthesize all audio again with the current settings'), guarded(async () => {
     if (synthesizing) return;
     synthesizing = true;
     try {
       const sentences = findPassage().sentences;
       for (const [index, sentence] of sentences.entries()) {
         if (signal.aborted) return;
-        status.textContent = t('正在重新合成 {position}/{total}…', { position: index + 1, total: sentences.length });
+        status.textContent = t('Synthesizing again {position}/{total}…', { position: index + 1, total: sentences.length });
         await synthesize(sentence.id, true);
       }
     } finally {

@@ -20,12 +20,12 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
   const passage = app.state.passages.find(item => item.id === passageId);
   if (!passage) { app.go({ name: 'home' }); return; }
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
-  const position = el('span', 'se-muted', t('摸底'));
+  app.ui.button(header, t('← Back to passage'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
+  const position = el('span', 'se-muted', t('Diagnostic'));
   header.append(position);
   root.append(header);
   if (passage.sentences.some(sentence => !sentence.audio)) {
-    root.append(el('p', 'se-muted', t('这一段还有句子没有语音，先回段落页合成。')));
+    root.append(el('p', 'se-muted', t('Some sentences of this passage have no audio yet. Go back to the passage and synthesize them first.')));
     return;
   }
 
@@ -39,7 +39,7 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
   let turn = 0;
 
   const card = el('div', 'se-card');
-  const instruction = el('p', '', t('先不看文本，用正常速度把整段听一遍，了解自己能听懂多少。然后逐句摸底。'));
+  const instruction = el('p', '', t('Without looking at the text, listen to the whole passage once at normal speed to see how much you can follow. Then go through it sentence by sentence.'));
   const listen = el('div', 'se-actions');
   const status = el('p', 'se-status');
   // The sentence as written, shown only when the marked words below are not exactly it.
@@ -54,12 +54,12 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
 
   // Not while a repetition is being recorded: the microphone would hear the answer.
   const play = () => (recorder.isRecording() ? undefined : (index === WHOLE ? playSentences(player, sentences) : player.play(sentences[index].id)).catch(error.show));
-  const playButton = app.ui.button(listen, t('▶ 听整段'), play, signal);
-  app.keys.bind('reference', { run: playOrStop(player, play), label: t('原声') }, signal);
-  const recordButton = app.ui.button(listen, t('● 开始复述'), () => toggle(), signal, { variant: 'default', disabled: true });
-  const giveUpButton = app.ui.button(listen, t('说不出来，看原文'), () => reveal(null), signal, { variant: 'ghost', disabled: true });
-  const nextButton = app.ui.button(after, t('开始逐句摸底 →'), () => next(), signal, { key: 'next' });
-  app.keys.bind('record', { run: () => void toggle(), label: t('复述'), enabled: () => index !== WHOLE && tokens === null }, signal);
+  const playButton = app.ui.button(listen, t('▶ Whole passage'), play, signal);
+  app.keys.bind('reference', { run: playOrStop(player, play), label: t('Reference') }, signal);
+  const recordButton = app.ui.button(listen, t('● Repeat it'), () => toggle(), signal, { variant: 'default', disabled: true });
+  const giveUpButton = app.ui.button(listen, t('Can\'t repeat it, show the text'), () => reveal(null), signal, { variant: 'ghost', disabled: true });
+  const nextButton = app.ui.button(after, t('Start sentence by sentence →'), () => next(), signal, { key: 'next' });
+  app.keys.bind('record', { run: () => void toggle(), label: t('Repeat'), enabled: () => index !== WHOLE && tokens === null }, signal);
 
   /** One word of the shown sentence. A click marks it as not understood, a second click takes the mark back. */
   function wordSpan(token, at) {
@@ -89,9 +89,9 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
     written.textContent = showsSentence(tokens, sentence.target, passage.targetLanguage) ? '' : sentence.target;
     meaning.textContent = sentence.native;
     const { notSaid, unclear } = scoredGaps(tokens);
-    status.textContent = retold ? t('转写里没有的词：{missed} 个；听成了别的词：{changed} 个。', { missed: notSaid.length, changed: unclear.length }) : '';
-    instruction.textContent = t('点一下不认识的词或短语，再点一次取消。');
-    recordButton.update({ disabled: true, label: t('● 开始复述') });
+    status.textContent = retold ? t('{missed} words not in the transcript, {changed} words heard as other words.', { missed: notSaid.length, changed: unclear.length }) : '';
+    instruction.textContent = t('Click the words or phrases you don\'t understand. Click again to undo.');
+    recordButton.update({ disabled: true, label: t('● Repeat it') });
     giveUpButton.update({ disabled: true });
     nextButton.update({ disabled: false });
   }
@@ -99,7 +99,7 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
   async function score({ blob }) {
     const mine = turn;
     const sentenceId = sentences[index].id;
-    status.textContent = t('正在转写和比对…');
+    status.textContent = t('Transcribing and comparing…');
     try {
       const { wav } = await blobToWav(blob);
       if (signal.aborted || mine !== turn) return;
@@ -115,9 +115,9 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { status.textContent = t('正在录音…'); recordButton.update({ label: t('■ 停止') }); },
-    onTake: taken => { recordButton.update({ label: t('● 开始复述') }); void score(taken); },
-    onError: cause => { recordButton.update({ label: t('● 开始复述') }); status.textContent = ''; error.show(cause); },
+    onStart: () => { status.textContent = t('Recording…'); recordButton.update({ label: t('■ Stop') }); },
+    onTake: taken => { recordButton.update({ label: t('● Repeat it') }); void score(taken); },
+    onError: cause => { recordButton.update({ label: t('● Repeat it') }); status.textContent = ''; error.show(cause); },
   });
 
   function toggle() {
@@ -136,17 +136,17 @@ export function diagnoseScreen(app, root, signal, { passageId }) {
     marked = new Set();
     retold = false;
     turn += 1;
-    position.textContent = t('摸底 · 第 {position}/{total} 句', { position: index + 1, total: sentences.length });
-    instruction.textContent = t('不看文本听这一句，可以重听。听完后凭记忆复述出来。');
+    position.textContent = t('Diagnostic · sentence {position}/{total}', { position: index + 1, total: sentences.length });
+    instruction.textContent = t('Listen to this sentence without the text; you may listen again. Then repeat it from memory.');
     written.textContent = '';
     text.replaceChildren();
     meaning.textContent = '';
     status.textContent = '';
     error.clear();
-    playButton.update({ label: t('▶ 听这一句') });
+    playButton.update({ label: t('▶ This sentence') });
     recordButton.update({ disabled: false });
     giveUpButton.update({ disabled: false });
-    nextButton.update({ disabled: true, label: index === sentences.length - 1 ? t('看结果 →') : t('下一句 →') });
+    nextButton.update({ disabled: true, label: index === sentences.length - 1 ? t('See the results →') : t('Next →') });
     void play();
   }
 

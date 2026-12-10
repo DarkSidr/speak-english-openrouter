@@ -3,17 +3,17 @@
 const { t } = require('./messages.cjs');
 
 /** The error for a model reply that is not in the expected format. */
-const badReply = () => new Error(t('模型返回的内容不是预期的格式，请再试一次。'));
+const badReply = () => new Error(t('The model did not reply in the expected format. Please try again.'));
 
 const cleanText = value => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
 
 /**
- * The text of a model reply. `task` names what was asked ("翻译", "讲解") for the
- * message when the model stopped with an error or ran into the output limit.
+ * The text of a model reply. `task` names what was asked ("translation", "explanation")
+ * for the message when the model stopped with an error or ran into the output limit.
  */
 function replyText(message, task) {
-  if (message?.stopReason === 'error' || message?.stopReason === 'aborted') throw new Error(t('{task}没有完成：{detail}', { task, detail: message.errorMessage || message.stopReason }));
-  if (message?.stopReason === 'length') throw new Error(t('{task}的回复太长，被截断了。请再试一次，或在设置里换一个模型。', { task }));
+  if (message?.stopReason === 'error' || message?.stopReason === 'aborted') throw new Error(t('{task} did not finish: {detail}', { task, detail: message.errorMessage || message.stopReason }));
+  if (message?.stopReason === 'length') throw new Error(t('The reply was too long and got cut off ({task}). Try again, or choose another model in settings.', { task }));
   const parts = Array.isArray(message?.content) ? message.content : [];
   return parts.filter(part => part.type === 'text').map(part => part.text).join('');
 }

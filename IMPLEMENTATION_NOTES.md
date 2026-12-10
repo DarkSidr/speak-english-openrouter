@@ -448,3 +448,57 @@ take. The settings section for pronunciation analysis now has an opt-in switch,
 - Settings UI smoke test: the switch is hidden until a model is picked and the
   checkbox saves `autoFeedback`; `npm test` is 254 on Node 22 and Node 26;
   released as v0.4.6.
+
+## Unreleased: read-aloud check with a saved history
+
+A new home card, *Read-aloud check*, sits under Free conversation. It reads a
+fragment (pasted from a textbook, or filled from an existing passage), sends the
+take through the existing transcription and comparison pipeline, and asks the
+selected audio-input model for whole-fragment feedback.
+
+- New operation `score-read-check` (`{ text, language, wavBase64 }`): validates
+  1–3000 characters and a recording of at most 120 s (a separate 5.2 MB base64
+  ceiling), refuses a silent take before any paid request, transcribes with the
+  chosen STT model, compares word by word, then calls
+  `requestReadingFeedback` in `speech/feedback.cjs`.
+- `requestReadingFeedback` uses a whole-text prompt variant (up to 8 words to
+  work on, 2–3 sentence summary) and a 90 s timeout; `parseFeedback` now takes
+  an optional `maxWords`, so the per-sentence limits are unchanged.
+- The result is stored in `state.readChecks` (newest first, last 20 kept) and
+  sent to the frontend as part of `clientView`. `store.json` keeps its version
+  3: `readState` adds an empty list for stores written before this release, and
+  `addReadCheck` tolerates a missing list.
+- New screen `readcheck` (`src/frontend/read-check-screen.js`): text field, a
+  passage picker, a two-minute recorder, the transcript comparison, the model's
+  estimates and weak words, a collapsible history, *Clear check history* and
+  *Take the weak spots to the teacher*. The last button uses the new
+  `openTeacherChat` in `lesson-start.js`, which opens a teacher session without
+  binding it to a passage.
+- The home card is enabled only with the OpenRouter key, an STT model and an
+  analysis model; otherwise it says what is missing. Both calls are paid and the
+  screen says so.
+- Tests: `read-checks.test.cjs` (validation, newest-first, 20-item cap),
+  feedback prompt/body and the 8-word limit, backend end-to-end (stored record,
+  no `referenceText` duplication, missing model/text, silent take costs nothing,
+  clearing history). `npm test` is 260 on Node 26.
+
+## Unreleased: English-only interface and prompts
+
+The interface was bilingual (Chinese and English) and its strings were keyed by
+Chinese. The interface is now English-only:
+
+- The `language` setting is gone: no interface-language row, no validation rule,
+  and `readState` deletes the field from older stores. `messages.cjs` and
+  `frontend/i18n.js` return the English source; `en.js` keeps only the 29
+  entries whose wording changes with a number.
+- `src/frontend/zh.js` and `src/backend/messages-zh.cjs` are deleted.
+- The remaining Chinese model prompts were translated to English. The separate
+  "approved" prompts for the legacy Chinese → English pair were removed:
+  explanations and questions now use the same English prompt for every pair,
+  with `replyKeys` still naming that pair's JSON fields `zh` and `en`.
+- No Chinese text remains in `src/`. The Chinese language itself stays in the
+  language catalog as a practice language, like the other 32.
+- Tests were updated for the English messages and prompts; the fixtures for the
+  legacy Chinese → English pair stay as data.
+
+`npm test` is 260 on Node 26.

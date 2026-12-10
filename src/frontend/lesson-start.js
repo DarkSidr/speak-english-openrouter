@@ -18,11 +18,11 @@ const unbound = new Map();
 function openingText(passage) {
   const first = passage.sentences[0].native;
   const start = first.length > OPENING_MAX_CHARS ? `${first.slice(0, OPENING_MAX_CHARS)}…` : first;
-  return t('教我「开口练习」里的这一段：{start}', { start });
+  return t('Teach me this passage from Speak English: {start}', { start });
 }
 
 async function createSession(title) {
-  const failed = () => new Error(t('没能新建课堂会话，请再试一次。'));
+  const failed = () => new Error(t('Couldn\'t create a lesson. Please try again.'));
   const response = await fetch('/api/chats', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) }).catch(() => { throw failed(); });
   if (!response.ok) throw failed();
   const { id } = await response.json().catch(() => ({}));
@@ -38,7 +38,7 @@ function leaveOpening(chatId, text) {
     sessionStorage.setItem(key, value);
     if (sessionStorage.getItem(key) === value) return;
   } catch { /* reported below */ }
-  throw new Error(t('课已经建好，但第一条消息没能留下。请打开这节课，自己发一句「开始」。'));
+  throw new Error(t('The lesson was created, but its first message could not be sent automatically. Open the lesson and send "start" yourself.'));
 }
 
 /** Creates the session for a passage's lesson and tells the backend that it belongs to the passage. */
@@ -52,14 +52,29 @@ async function bindSession(app, passage, text) {
 }
 
 /**
+ * Opens a new teacher session whose first message is `text`, without tying it to a passage.
+ * Used by the read-aloud history, which takes its weak spots to the teacher as plain text.
+ */
+export async function openTeacherChat(app, text, signal) {
+  if (!app.state.lessonAvailable) throw new Error(t('This version of LearnHarness cannot hand a passage to the teacher. Please update the app.'));
+  const catalog = await app.call('get-catalog');
+  if (!catalog.slots?.strong) throw new Error(t('The app has no model set up for lessons yet. Set one up in the app\'s settings first.'));
+  // The message itself is long; the session's title stays short.
+  const chatId = await createSession(t('Read-aloud check: weak-spot practice'));
+  if (signal.aborted) return;
+  leaveOpening(chatId, text);
+  app.ctx.app.openSession(chatId);
+}
+
+/**
  * Starts a lesson about a passage with the app's teacher and opens it. The backend is told first which
  * session belongs to the passage, so the lesson's agents get the passage from their first turn.
  * A learner who has left the screen meanwhile (`signal`) is not taken to the lesson.
  */
 async function startLesson(app, passageId, signal) {
-  if (!app.state.lessonAvailable) throw new Error(t('这个版本的 LearnHarness 不能把段落交给老师，请更新应用。'));
+  if (!app.state.lessonAvailable) throw new Error(t('This version of LearnHarness cannot hand a passage to the teacher. Please update the app.'));
   const catalog = await app.call('get-catalog');
-  if (!catalog.slots?.strong) throw new Error(t('应用里还没有配置上课用的模型，请先到应用设置里配置。'));
+  if (!catalog.slots?.strong) throw new Error(t('The app has no model set up for lessons yet. Set one up in the app\'s settings first.'));
   const passage = app.state.passages.find(item => item.id === passageId);
   if (signal.aborted || !passage) return;
   const text = openingText(passage);
@@ -102,11 +117,11 @@ export function mountLessonButtons(app, parent, signal, passageId, error, varian
     const passage = app.state.passages.find(item => item.id === passageId);
     if (!passage) return;
     if (!passage.lesson) {
-      app.ui.button(element, t('交给老师'), start, buttons.signal, { variant });
+      app.ui.button(element, t('Hand to the teacher'), start, buttons.signal, { variant });
       return;
     }
-    app.ui.button(element, t('打开这节课'), () => app.ctx.app.openSession(passage.lesson.chatId), buttons.signal);
-    app.ui.confirmButton(element, t('重新开课'), start, buttons.signal, { variant: 'ghost' });
+    app.ui.button(element, t('Open the lesson'), () => app.ctx.app.openSession(passage.lesson.chatId), buttons.signal);
+    app.ui.confirmButton(element, t('Start a new lesson'), start, buttons.signal, { variant: 'ghost' });
   }
 
   refresh();

@@ -7,8 +7,8 @@ import { mark, t } from './i18n.js';
 const ROUND_SIZE = 10;
 const FAST_RATE = 1.2;
 const GAP_ADVICE = {
-  sound: mark('缺的是声音这一端：这些词你都认识，但真实读出来的声音和你记的不一样。现在对着文字再听几遍，找出哪里的音变了。'),
-  pairing: mark('缺的是配对：这句的说法还没掌握。回段落页重新跟读这一句，或在复习时点「讲解」。'),
+  sound: mark('The sound is what is missing: you know all these words, but spoken they do not sound the way you remember them. Listen a few more times with the text and find where the sounds change.'),
+  pairing: mark('The pairing is what is missing: you have not learned this wording yet. Shadow the sentence again from the passage page, or click "Explain" during review.'),
 };
 
 /**
@@ -25,8 +25,8 @@ export function listenOnceScreen(app, root, signal) {
   let stepScope = lifetime(signal);
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
-  const progress = el('span', 'se-muted', t('只听一遍'));
+  app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  const progress = el('span', 'se-muted', t('Listen once'));
   header.append(progress);
   const body = el('div', 'se-card');
   root.append(header, body);
@@ -70,10 +70,10 @@ export function listenOnceScreen(app, root, signal) {
     void record(item, false, gap);
     const actions = reveal(item, el('p', '', t(GAP_ADVICE[gap])));
     const replay = () => player.play(item.sentence.id).catch(error.show);
-    app.ui.button(actions, t('▶ 再听'), replay, scope);
-    app.keys.bind('reference', { run: playOrStop(player, replay), label: t('再听') }, scope);
-    app.ui.button(actions, t('▶ 慢速（{rate} 倍）', { rate: SLOW_RATE }), () => player.play(item.sentence.id, { rate: SLOW_RATE }).catch(error.show), scope, { key: 'slow' });
-    app.ui.button(actions, t('下一句 →'), advance, scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('▶ Play again'), replay, scope);
+    app.keys.bind('reference', { run: playOrStop(player, replay), label: t('Play again') }, scope);
+    app.ui.button(actions, t('▶ Slow ({rate}×)', { rate: SLOW_RATE }), () => player.play(item.sentence.id, { rate: SLOW_RATE }).catch(error.show), scope, { key: 'slow' });
+    app.ui.button(actions, t('Next →'), advance, scope, { variant: 'default', key: 'next' });
   }
 
   function askGap(item, wasCountedUnderstood) {
@@ -81,9 +81,9 @@ export function listenOnceScreen(app, root, signal) {
     if (wasCountedUnderstood) tally.understood -= 1;
     tally.unsorted += 1;
     void record(item, false, null);
-    const actions = reveal(item, el('p', '', t('现在看到文字了：')));
-    app.ui.button(actions, t('一看就懂，每个词都认识'), () => showAdvice(item, 'sound'), scope, { key: 'no' });
-    app.ui.button(actions, t('看了还是不懂'), () => showAdvice(item, 'pairing'), scope, { key: 'yes' });
+    const actions = reveal(item, el('p', '', t('Now that you see the text:')));
+    app.ui.button(actions, t('Clear at a glance, I know every word'), () => showAdvice(item, 'sound'), scope, { key: 'no' });
+    app.ui.button(actions, t('Still don\'t understand'), () => showAdvice(item, 'pairing'), scope, { key: 'yes' });
   }
 
   function confirmUnderstood(item) {
@@ -91,16 +91,16 @@ export function listenOnceScreen(app, root, signal) {
     tally.understood += 1;
     void record(item, true, null);
     const actions = reveal(item);
-    app.ui.button(actions, t('下一句 →'), advance, scope, { variant: 'default', key: 'next' });
-    app.ui.button(actions, t('其实没听懂'), () => askGap(item, true), scope, { variant: 'ghost', key: 'no' });
+    app.ui.button(actions, t('Next →'), advance, scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('Actually I didn\'t understand'), () => askGap(item, true), scope, { variant: 'ghost', key: 'no' });
   }
 
   function askUnderstood(item) {
     const scope = newStep();
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', 'se-cue', t('放完了。')), el('p', 'se-muted', t('不能重播。')), actions);
-    app.ui.button(actions, t('没听懂'), () => askGap(item, false), scope, { key: 'no' });
-    app.ui.button(actions, t('听懂了'), () => confirmUnderstood(item), scope, { variant: 'default', key: 'yes' });
+    body.replaceChildren(el('p', 'se-cue', t('That was it.')), el('p', 'se-muted', t('No replay.')), actions);
+    app.ui.button(actions, t('Didn\'t understand'), () => askGap(item, false), scope, { key: 'no' });
+    app.ui.button(actions, t('Understood'), () => confirmUnderstood(item), scope, { variant: 'default', key: 'yes' });
   }
 
   async function playNext() {
@@ -108,8 +108,8 @@ export function listenOnceScreen(app, root, signal) {
     if (position >= queue.length) { showSummary(); return; }
     const scope = newStep();
     const item = queue[position];
-    progress.textContent = t('只听一遍 · 第 {position}/{total} 句', { position: position + 1, total: queue.length });
-    body.replaceChildren(el('p', 'se-cue', t('正在播放…')), el('p', 'se-muted', t('只播一遍，没有文字。')));
+    progress.textContent = t('Listen once · sentence {position}/{total}', { position: position + 1, total: queue.length });
+    body.replaceChildren(el('p', 'se-cue', t('Playing…')), el('p', 'se-muted', t('Played once, with no text.')));
     let played = false;
     try {
       played = await player.play(item.sentence.id, { rate });
@@ -119,20 +119,20 @@ export function listenOnceScreen(app, root, signal) {
     if (scope.aborted) return;
     if (played) { askUnderstood(item); return; }
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', '', t('这一句没有放出来。')), actions);
-    app.ui.button(actions, t('跳过'), advance, scope, { key: 'next' });
+    body.replaceChildren(el('p', '', t('This sentence could not be played.')), actions);
+    app.ui.button(actions, t('Skip'), advance, scope, { key: 'next' });
   }
 
   function showSummary() {
     const scope = newStep();
-    progress.textContent = t('只听一遍');
+    progress.textContent = t('Listen once');
     const missed = tally.sound + tally.pairing + tally.unsorted;
-    const lines = [t('这一轮听了 {total} 句：听懂 {understood} 句，没听懂 {missed} 句。', { total: queue.length, understood: tally.understood, missed })];
-    if (missed > 0) lines.push(t('没听懂的里面：缺声音这一端 {sound} 句，缺配对 {pairing} 句。', { sound: tally.sound, pairing: tally.pairing }));
+    const lines = [t('{total} sentences this round: {understood} understood, {missed} not understood.', { total: queue.length, understood: tally.understood, missed })];
+    if (missed > 0) lines.push(t('Of those not understood: {sound} missing the sound, {pairing} missing the pairing.', { sound: tally.sound, pairing: tally.pairing }));
     const actions = el('div', 'se-actions');
     body.replaceChildren(...lines.map(line => el('p', '', line)), actions);
-    app.ui.button(actions, t('再来一轮'), showIntro, scope);
-    app.ui.button(actions, t('回到首页'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('Another round'), showIntro, scope);
+    app.ui.button(actions, t('Back to home'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
   }
 
   function showIntro() {
@@ -140,20 +140,20 @@ export function listenOnceScreen(app, root, signal) {
     const available = listenableSentences(app.state);
     const actions = el('div', 'se-actions');
     if (available.length === 0) {
-      body.replaceChildren(el('p', '', t('还没有带语音的句子。先录入一段话。')), actions);
-      app.ui.button(actions, t('回到首页'), () => app.go({ name: 'home' }), scope, { variant: 'default' });
+      body.replaceChildren(el('p', '', t('No sentences with audio yet. Enter a passage first.')), actions);
+      app.ui.button(actions, t('Back to home'), () => app.go({ name: 'home' }), scope, { variant: 'default' });
       return;
     }
     const fast = el('input');
     fast.type = 'checkbox';
     const fastLabel = el('label', 'se-radio');
-    fastLabel.append(fast, t('加快到 {rate} 倍', { rate: FAST_RATE }));
+    fastLabel.append(fast, t('Speed up to {rate}×', { rate: FAST_RATE }));
     body.replaceChildren(
-      el('p', '', t('从 {available} 句带语音的句子里随机抽 {count} 句。', { available: available.length, count: Math.min(ROUND_SIZE, available.length) })),
-      el('p', 'se-muted', t('每句只播一遍，不显示文字，不能重播。放完后选听懂了还是没听懂。这些句子你都跟读过，原速大多能听懂；加快后更接近真人说话的速度。')),
+      el('p', '', t('{count} sentences picked at random from {available} with audio.', { available: available.length, count: Math.min(ROUND_SIZE, available.length) })),
+      el('p', 'se-muted', t('Each sentence is played once, with no text and no replay. Afterwards, say whether you understood it. You have shadowed all of these, so most are easy at the original speed; sped up, they are closer to how people really talk.')),
       fastLabel, actions,
     );
-    app.ui.button(actions, t('开始'), () => {
+    app.ui.button(actions, t('Start'), () => {
       rate = fast.checked ? FAST_RATE : 1;
       queue = sample(available, ROUND_SIZE).map(item => ({ ...item, attemptId: crypto.randomUUID() }));
       position = 0;

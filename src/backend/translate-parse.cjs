@@ -28,7 +28,7 @@ function parseSentences(list, keys) {
  */
 function parseTranslation(replyText, register, keys) {
   const expected = VERSIONS[register];
-  if (!expected) throw new Error(t('场景只能是正式或口语。'));
+  if (!expected) throw new Error(t('The setting must be formal or casual.'));
   const reply = extractJson(String(replyText ?? ''));
   return { versions: expected.map(id => ({ id, sentences: parseSentences(reply[id], keys) })) };
 }

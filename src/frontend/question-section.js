@@ -9,10 +9,10 @@ function draftRow(draft, passage) {
   const row = el('div', 'se-question-draft');
   const question = el('input', 'se-input');
   question.value = draft.target;
-  question.setAttribute('aria-label', t('问句（{language}）', { language: languageName(passage.targetLanguage) }));
+  question.setAttribute('aria-label', t('Question ({language})', { language: languageName(passage.targetLanguage) }));
   const translation = el('input', 'se-input');
   translation.value = draft.native;
-  translation.setAttribute('aria-label', t('问句的{language}', { language: languageName(passage.nativeLanguage) }));
+  translation.setAttribute('aria-label', t('Question in {language}', { language: languageName(passage.nativeLanguage) }));
   row.append(question, translation);
   return { row, read: () => ({ target: question.value, native: translation.value }) };
 }
@@ -32,7 +32,7 @@ export function mountQuestions(app, parent, signal, passageId, error) {
   const status = el('p', 'se-muted se-status');
   const editor = el('div');
   const actions = el('div', 'se-actions');
-  section.append(el('h3', 'se-subtitle', t('接话的问句')), hint, list, status, editor, actions);
+  section.append(el('h3', 'se-subtitle', t('Questions for Respond')), hint, list, status, editor, actions);
   parent.append(section);
   let rows = lifetime(signal);
   let editing = lifetime(signal);
@@ -58,7 +58,7 @@ export function mountQuestions(app, parent, signal, passageId, error) {
     try {
       for (const question of findPassage().questions.filter(item => !item.audio)) {
         if (signal.aborted) return;
-        status.textContent = t('正在合成问句的语音：{question}', { question: question.target });
+        status.textContent = t('Synthesizing audio for the question: {question}', { question: question.target });
         await synthesize(question.id, false);
       }
     } finally {
@@ -73,8 +73,8 @@ export function mountQuestions(app, parent, signal, passageId, error) {
     text.append(el('p', 'se-target', question.target), el('p', 'se-native', question.native));
     const controls = el('div', 'se-sentence-controls');
     if (question.audio) app.ui.button(controls, '▶', guarded(() => player.play(question.id)), rows.signal);
-    else controls.append(el('span', 'se-muted', busy ? t('等待合成…') : t('还没有语音')));
-    app.ui.confirmButton(controls, t('删除'), guarded(async () => {
+    else controls.append(el('span', 'se-muted', busy ? t('Waiting for audio…') : t('No audio yet')));
+    app.ui.confirmButton(controls, t('Delete'), guarded(async () => {
       const state = await app.call('delete-question', { passageId, questionId: question.id });
       if (signal.aborted) return;
       app.setState(state);
@@ -98,8 +98,8 @@ export function mountQuestions(app, parent, signal, passageId, error) {
     const passage = findPassage();
     const fields = drafts.map(draft => draftRow(draft, passage));
     const buttons = el('div', 'se-actions');
-    editor.replaceChildren(el('p', 'se-muted', t('可以改写；不想要的清空{language}那一栏。保存后合成语音。', { language: languageName(passage.targetLanguage) })), ...fields.map(field => field.row), buttons);
-    app.ui.button(buttons, t('保存问句'), guarded(async () => {
+    editor.replaceChildren(el('p', 'se-muted', t('Edit them as you like; clear the {language} field of any you do not want. Audio is synthesized after saving.', { language: languageName(passage.targetLanguage) })), ...fields.map(field => field.row), buttons);
+    app.ui.button(buttons, t('Save questions'), guarded(async () => {
       const questions = fields.map(field => field.read()).filter(question => question.target.trim() !== '');
       if (questions.length === 0) { closeEditor(); return; }
       const { state } = await app.call('add-questions', { passageId, questions });
@@ -108,11 +108,11 @@ export function mountQuestions(app, parent, signal, passageId, error) {
       closeEditor();
       await synthesizeMissing();
     }), editing.signal, { variant: 'default' });
-    app.ui.button(buttons, t('取消'), closeEditor, editing.signal, { variant: 'ghost' });
+    app.ui.button(buttons, t('Cancel'), closeEditor, editing.signal, { variant: 'ghost' });
   }
 
   async function suggest() {
-    status.textContent = t('正在请模型出问句，大约十几秒…');
+    status.textContent = t('Asking the model for questions; this takes ten seconds or so…');
     try {
       const { questions } = await app.call('suggest-questions', { passageId });
       if (!signal.aborted) openEditor(questions);
@@ -128,13 +128,13 @@ export function mountQuestions(app, parent, signal, passageId, error) {
     if (!passage) return;
     const { questions } = passage;
     hint.textContent = isMemorized(passage)
-      ? t('「接话」练习会随机用其中一个问句来问你，你用这一段背过的话回答。')
-      : t('这一段的句子全部进入复习后，才会出现在「接话」练习里。问句可以先准备好。');
+      ? t('The Respond exercise asks you one of these questions at random, and you answer with this passage as you memorized it.')
+      : t('This passage appears in the Respond exercise once all its sentences are in review. You can prepare the questions now.');
     list.replaceChildren(...questions.map(questionRow));
     actions.replaceChildren();
-    app.ui.button(actions, questions.length > 0 ? t('再生成几个问句') : t('生成问句'), guarded(suggest), rows.signal);
+    app.ui.button(actions, questions.length > 0 ? t('Generate more questions') : t('Generate questions'), guarded(suggest), rows.signal);
     const missing = questions.filter(question => !question.audio).length;
-    if (missing > 0 && !busy) app.ui.button(actions, t('合成剩下的 {count} 个', { count: missing }), guarded(synthesizeMissing), rows.signal);
+    if (missing > 0 && !busy) app.ui.button(actions, t('Synthesize the remaining {count} questions', { count: missing }), guarded(synthesizeMissing), rows.signal);
   }
 
   render();

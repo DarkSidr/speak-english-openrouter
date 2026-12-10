@@ -10,14 +10,14 @@ const SECRET_NAMES = Object.freeze(['openRouterKey']);
 const SECRET_MAX_CHARS = 300;
 
 function requireName(name) {
-  if (!SECRET_NAMES.includes(name)) throw new Error(t('不认识的密钥名称。'));
+  if (!SECRET_NAMES.includes(name)) throw new Error(t('Unknown key name.'));
   return name;
 }
 
 function requireValue(value) {
   const trimmed = typeof value === 'string' ? value.trim() : '';
-  if (trimmed === '') throw new Error(t('密钥不能为空。'));
-  if (trimmed.length > SECRET_MAX_CHARS || !/^[\x21-\x7e]+$/.test(trimmed)) throw new Error(t('密钥里有空格或不该出现的字符，请重新粘贴。'));
+  if (trimmed === '') throw new Error(t('The key may not be empty.'));
+  if (trimmed.length > SECRET_MAX_CHARS || !/^[\x21-\x7e]+$/.test(trimmed)) throw new Error(t('The key contains spaces or characters that do not belong in it. Paste it again.'));
   return trimmed;
 }
 
@@ -27,7 +27,7 @@ function readSecrets(file) {
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
   } catch (error) {
     if (error.code === 'ENOENT') return {};
-    throw new Error(t('读不了密钥文件，请在设置里重新填写密钥。'));
+    throw new Error(t('The key file could not be read. Enter the keys again in settings.'));
   }
 }
 

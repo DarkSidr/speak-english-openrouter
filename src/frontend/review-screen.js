@@ -29,7 +29,7 @@ export function reviewScreen(app, root, signal) {
   let ticker = null;
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   const progress = el('span', 'se-muted');
   header.append(progress);
   const body = el('div', 'se-card');
@@ -50,17 +50,17 @@ export function reviewScreen(app, root, signal) {
 
   function showProgress() {
     const { review } = app.state;
-    progress.textContent = t('复习 · 现在到期 {due} 句 · 今天已复习 {done}/{limit} 次', { due: review.dueIds.length, done: review.doneToday, limit: review.limit });
+    progress.textContent = t('Review · {due} due now · {done}/{limit} done today', { due: review.dueIds.length, done: review.doneToday, limit: review.limit });
   }
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { if (card?.side === 'front') card.prompt.textContent = t('正在录音… 说完再按一次空格。'); },
+    onStart: () => { if (card?.side === 'front') card.prompt.textContent = t('Recording… Press Space again when you have finished.'); },
     onTake: taken => { if (card?.side === 'front') { card.taken = taken; card.speakMs = taken.speakMs; showBack(); } },
     onError: cause => {
       error.show(cause);
       // The microphone failed, not the learner: the card gets its start time back.
-      if (card?.side === 'front') { card.responseMs = null; card.shownAt = performance.now(); card.prompt.textContent = t('按空格开始说。'); }
+      if (card?.side === 'front') { card.responseMs = null; card.shownAt = performance.now(); card.prompt.textContent = t('Press Space to start speaking.'); }
     },
   });
 
@@ -108,12 +108,12 @@ export function reviewScreen(app, root, signal) {
     const scope = newStep();
     const verdict = renderCardBack(env, body, scope, current, { kind: 'review', onExplain: () => explain(current) });
     if (current.judged) {
-      body.append(el('p', 'se-muted', current.timedOut ? t('没有在开始时限内开口，已记为没说出来。10 分钟后再来一次。') : t('已记为没说出来。10 分钟后再来一次。')));
-      app.ui.button(verdict, t('下一句 →'), () => afterMiss(current), scope, { variant: 'default', key: 'next' });
+      body.append(el('p', 'se-muted', current.timedOut ? t('You did not start in time, so it is recorded as missed. It comes back after 10 minutes.') : t('Recorded as missed. It comes back after 10 minutes.')));
+      app.ui.button(verdict, t('Next →'), () => afterMiss(current), scope, { variant: 'default', key: 'next' });
       return;
     }
-    app.ui.button(verdict, t('没说出来'), () => giveVerdict(current, false), scope, { key: 'no' });
-    app.ui.button(verdict, t('说出来了'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
+    app.ui.button(verdict, t('Missed it'), () => giveVerdict(current, false), scope, { key: 'no' });
+    app.ui.button(verdict, t('Said it'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
     body.append(el('p', 'se-muted', t(VERDICT_RULE)));
   }
 
@@ -124,12 +124,12 @@ export function reviewScreen(app, root, signal) {
     current.side = 'timed-out';
     current.responseMs = startLimit;
     current.timedOut = true;
-    current.prompt.textContent = t('时间到。');
+    current.prompt.textContent = t('Time\'s up.');
     app.keys.refresh();
     current.judged = await judge(current, false, true);
     if (signal.aborted || card !== current) return;
     if (current.judged) showBack();
-    else app.ui.button(current.actions, t('继续'), next, cardScope.signal, { key: 'next' });
+    else app.ui.button(current.actions, t('Continue'), next, cardScope.signal, { key: 'next' });
   }
 
   function showFront(sentenceId) {
@@ -138,8 +138,8 @@ export function reviewScreen(app, root, signal) {
     const { sentence, passage } = found;
     const scope = newStep();
     const startLimit = startLimitMs(sentence, passage, app.state.settings);
-    const countdown = el('span', 'se-countdown', t('剩余 {seconds} 秒', { seconds: secondsLeft(startLimit, 0) }));
-    const prompt = el('p', 'se-status', t('按空格开始说。'));
+    const countdown = el('span', 'se-countdown', t('{seconds} s left', { seconds: secondsLeft(startLimit, 0) }));
+    const prompt = el('p', 'se-status', t('Press Space to start speaking.'));
     const actions = el('div', 'se-actions');
     card = { sentence, language: passage.targetLanguage, attemptId: crypto.randomUUID(), side: 'front', shownAt: performance.now(), responseMs: null, speakMs: null, taken: null, timedOut: false, judged: false, prompt, actions };
     const current = card;
@@ -148,7 +148,7 @@ export function reviewScreen(app, root, signal) {
       if (scope.aborted || card !== current || current.responseMs !== null) return;
       const elapsed = performance.now() - current.shownAt;
       if (elapsed >= startLimit) void timeOut(current, startLimit);
-      else countdown.textContent = t('剩余 {seconds} 秒', { seconds: secondsLeft(startLimit, elapsed) });
+      else countdown.textContent = t('{seconds} s left', { seconds: secondsLeft(startLimit, elapsed) });
     }, TICK_MS);
   }
 
@@ -159,8 +159,8 @@ export function reviewScreen(app, root, signal) {
     const count = app.state.review.waiting.length;
     const remaining = el('p', 'se-cue');
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', '', t('到期的都复习完了。还有 {count} 句刚才没说出来，10 分钟后再来一次。', { count })), remaining, el('p', 'se-muted', t('可以等在这里，也可以先离开：没复习的句子之后仍然到期。')), actions);
-    app.ui.button(actions, t('先到这里'), () => app.go({ name: 'home' }), scope);
+    body.replaceChildren(el('p', '', t('Everything due is done. {count} sentences you just missed come back after 10 minutes.', { count })), remaining, el('p', 'se-muted', t('You can wait here or leave: sentences you have not reviewed stay due.')), actions);
+    app.ui.button(actions, t('Stop here'), () => app.go({ name: 'home' }), scope);
     let asked = false;
     const tick = () => {
       const left = dueAt + RETRY_MARGIN_MS - Date.now();
@@ -178,11 +178,11 @@ export function reviewScreen(app, root, signal) {
     const scope = newStep();
     card = null;
     const { review } = app.state;
-    const lines = tally.said + tally.missed === 0 ? [t('现在没有到期的句子。')] : [t('这次复习了 {total} 次：{said} 次说出来了，{missed} 次没说出来。', { total: tally.said + tally.missed, said: tally.said, missed: tally.missed })];
-    if (review.postponed > 0) lines.push(t('今天已到每日上限（{limit} 次），还有 {count} 句顺延到明天。', { limit: review.limit, count: review.postponed }));
+    const lines = tally.said + tally.missed === 0 ? [t('Nothing is due right now.')] : [t('{total} times reviewed this time: {said} said, {missed} missed.', { total: tally.said + tally.missed, said: tally.said, missed: tally.missed })];
+    if (review.postponed > 0) lines.push(t('Today\'s limit ({limit} reviews) is reached; {count} sentences moved to tomorrow.', { limit: review.limit, count: review.postponed }));
     const actions = el('div', 'se-actions');
     body.replaceChildren(...lines.map(line => el('p', '', line)), actions);
-    app.ui.button(actions, t('回到首页'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('Back to home'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
   }
 
   async function refresh() {
@@ -212,11 +212,11 @@ export function reviewScreen(app, root, signal) {
     if (review.dueIds.length === 0) { next(); return; }
     const actions = el('div', 'se-actions');
     body.replaceChildren(
-      el('p', '', t('现在有 {count} 句到期。', { count: review.dueIds.length })),
-      el('p', 'se-muted', t('每张卡只显示母语的意思。在倒计时结束前按空格开始说，说完再按一次空格；来不及开口就记为没说出来。')),
+      el('p', '', t('{count} sentences are due now.', { count: review.dueIds.length })),
+      el('p', 'se-muted', t('Each card shows only the meaning in your own language. Press Space to start speaking before the countdown ends, and again when you have finished; not starting in time counts as missed.')),
       actions,
     );
-    app.ui.button(actions, t('开始复习'), next, scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('Start review'), next, scope, { variant: 'default', key: 'next' });
   }
 
   function speak() {
@@ -225,6 +225,6 @@ export function reviewScreen(app, root, signal) {
     card.responseMs = performance.now() - card.shownAt;
     void recorder.start(speakLimitMs(card.sentence, app.state.settings));
   }
-  app.keys.bind('record', { run: speak, label: t('录音'), enabled: () => card?.side === 'front' }, signal);
+  app.keys.bind('record', { run: speak, label: t('Record'), enabled: () => card?.side === 'front' }, signal);
   void refresh().then(() => { if (!signal.aborted) showIntro(); });
 }

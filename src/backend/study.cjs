@@ -13,9 +13,9 @@ const CONSOLIDATION_KINDS = Object.freeze({ read: 'readAloud', speed: 'speedRuns
 
 /** A list of words or phrases the learner had trouble with: trimmed, without repeats. */
 function checkWords(value) {
-  if (!Array.isArray(value) || value.length > WORDS_MAX) throw new Error(t('摸底结果的格式不对。'));
+  if (!Array.isArray(value) || value.length > WORDS_MAX) throw new Error(t('The diagnostic result is not in the right format.'));
   const words = value.map(word => (typeof word === 'string' ? word.replace(/\s+/g, ' ').trim() : ''));
-  if (words.some(word => word === '' || word.length > WORD_MAX_CHARS)) throw new Error(t('摸底结果的格式不对。'));
+  if (words.some(word => word === '' || word.length > WORD_MAX_CHARS)) throw new Error(t('The diagnostic result is not in the right format.'));
   return [...new Set(words)];
 }
 
@@ -33,11 +33,11 @@ function startDiagnosis(state, { passageId, now }) {
  */
 function recordDiagnosis(state, { passageId, sentenceId, retold, notSaid, unclear, unknown, now }) {
   const passage = requirePassage(state, passageId);
-  if (!passage.diagnosis) throw new Error(t('还没有开始摸底。'));
-  if (!passage.sentenceIds.includes(sentenceId)) throw new Error(t('找不到这一句。'));
-  if (typeof retold !== 'boolean') throw new Error(t('摸底结果的格式不对。'));
+  if (!passage.diagnosis) throw new Error(t('The diagnostic has not been started.'));
+  if (!passage.sentenceIds.includes(sentenceId)) throw new Error(t('This sentence was not found.'));
+  if (typeof retold !== 'boolean') throw new Error(t('The diagnostic result is not in the right format.'));
   const scored = { notSaid: checkWords(notSaid), unclear: checkWords(unclear) };
-  if (!retold && (scored.notSaid.length > 0 || scored.unclear.length > 0)) throw new Error(t('摸底结果的格式不对。'));
+  if (!retold && (scored.notSaid.length > 0 || scored.unclear.length > 0)) throw new Error(t('The diagnostic result is not in the right format.'));
   passage.diagnosis.sentences[sentenceId] = { retold, ...scored, unknown: checkWords(unknown) };
   passage.diagnosis.at = now;
 }
@@ -55,7 +55,7 @@ function forgetDiagnosisOf(passage, sentenceId) {
  */
 function recordLesson(state, { passageId, chatId, now }) {
   const passage = requirePassage(state, passageId);
-  if (typeof chatId !== 'string' || !CHAT_ID.test(chatId)) throw new Error(t('课堂会话的编号无效。'));
+  if (typeof chatId !== 'string' || !CHAT_ID.test(chatId)) throw new Error(t('The lesson\'s session id is not valid.'));
   for (const other of Object.values(state.passages)) if (other.lesson?.chatId === chatId) other.lesson = null;
   passage.lesson = { chatId, startedAt: now };
 }
@@ -70,7 +70,7 @@ function passageForChat(state, chatId) {
 function recordConsolidation(state, { passageId, kind, now }) {
   const passage = requirePassage(state, passageId);
   const counter = Object.hasOwn(CONSOLIDATION_KINDS, kind) ? CONSOLIDATION_KINDS[kind] : null;
-  if (!counter) throw new Error(t('不认识的练习类型。'));
+  if (!counter) throw new Error(t('Unknown kind of practice.'));
   const current = passage.consolidation ?? { readAloud: 0, speedRuns: 0, at: now };
   passage.consolidation = { ...current, [counter]: current[counter] + 1, at: now };
 }

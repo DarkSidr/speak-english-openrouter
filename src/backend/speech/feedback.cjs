@@ -11,6 +11,8 @@ const FEEDBACK_TIMEOUT_MS = 60_000;
 // off, which read as "no usable feedback". The cap is a ceiling, not a cost.
 const FEEDBACK_MAX_TOKENS = 2000;
 const MAX_WORDS = 5;
+// A reading check covers a whole fragment, so it may name a few more words to work on.
+const READING_MAX_WORDS = 8;
 const ISSUES = new Set(['vowel', 'consonant', 'stress', 'linking', 'word']);
 
 // English on purpose: this prompt addresses the audio model, not the learner. The numbers
@@ -25,6 +27,21 @@ Rules:
 - These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
 - words: at most 5 words worth working on. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead (empty string when unsure). "tip" is one short actionable instruction.
 - summary: one or two encouraging, concrete sentences in the target language.
+- If the recording is clear, send an empty "words" array.
+- No other keys.`;
+
+// A whole text rather than one sentence: the same estimates, but the words to work on
+// are drawn from the whole fragment and the summary may name a pattern.
+const READING_SYSTEM_PROMPT = `You are a pronunciation coach for a learner of the target language and variety given by the user.
+You receive one recording of the learner reading a short text aloud, and the text itself. Listen to the recording, then reply with one JSON object and nothing else:
+{"accuracy": 0, "fluency": 0, "completeness": 0, "summary": "...", "words": [{"word": "...", "heardAs": "...", "issue": "...", "tip": "..."}]}
+Rules:
+- accuracy (0-100): how closely the sounds matched the text.
+- fluency (0-100): pace, pausing and rhythm across the whole reading.
+- completeness (0-100): how much of the text was actually spoken.
+- These are your estimates from listening, not calibrated measurements. Be conservative and consistent; do not invent precision.
+- words: at most 8 words or short phrases worth working on, spread over the whole text. "issue" is one of "vowel", "consonant", "stress", "linking", "word". "heardAs" is what you heard instead (empty string when unsure). "tip" is one short actionable instruction.
+- summary: two or three encouraging, concrete sentences in the target language. Name the one pattern that most improves this reading.
 - If the recording is clear, send an empty "words" array.
 - No other keys.`;
 
@@ -45,7 +62,7 @@ function scoreOf(value) {
   return Math.max(0, Math.min(100, Math.round(number)));
 }
 
-function parseWords(value) {
+function parseWords(value, maxWords = MAX_WORDS) {
   if (!Array.isArray(value)) return [];
   return value.map(item => {
     if (!isRecord(item)) return null;
@@ -58,14 +75,14 @@ function parseWords(value) {
       issue,
       tip: cleanText(item.tip).slice(0, 200),
     };
-  }).filter(Boolean).slice(0, MAX_WORDS);
+  }).filter(Boolean).slice(0, maxWords);
 }
 
 /**
  * Reads the audio model's answer into { accuracy, fluency, completeness, summary, words }.
  * Throws a SpeechError when the reply is not usable feedback.
  */
-function parseFeedback(body) {
+function parseFeedback(body, { maxWords = MAX_WORDS } = {}) {
   if (body?.choices?.[0]?.finish_reason === 'length') {
     throw new SpeechError(SERVICE, 'service-error', 'OpenRouter cut the pronunciation feedback off at the output limit');
   }
@@ -86,20 +103,20 @@ function parseFeedback(body) {
     fluency,
     completeness,
     summary: cleanText(reply.summary).slice(0, 600),
-    words: parseWords(reply.words),
+    words: parseWords(reply.words, maxWords),
   };
 }
 
-/** Sends one recording and its reference sentence to an audio-input model and reads its feedback. */
-async function requestPronunciationFeedback({ wav, referenceText, languageFull, modelId, key, fetchImpl, signal }) {
+/** Sends one recording, its reference text and the instructions to an audio-input model and reads its feedback. */
+async function askForFeedback({ wav, systemPrompt, intro, modelId, key, fetchImpl, signal, timeoutMs = FEEDBACK_TIMEOUT_MS, maxWords = MAX_WORDS }) {
   const body = {
     model: modelId,
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       {
         role: 'user',
         content: [
-          { type: 'text', text: `Target language and variety: ${languageFull}.\nSentence to say: ${referenceText}` },
+          { type: 'text', text: intro },
           { type: 'input_audio', input_audio: { data: Buffer.from(wav).toString('base64'), format: 'wav' } },
         ],
       },
@@ -115,10 +132,41 @@ async function requestPronunciationFeedback({ wav, referenceText, languageFull, 
     key,
     fetchImpl,
     signal,
-    timeoutMs: FEEDBACK_TIMEOUT_MS,
+    timeoutMs,
     read: readJson,
   });
-  return { ...parseFeedback(answer), modelId, usage: isRecord(answer?.usage) ? answer.usage : null };
+  return { ...parseFeedback(answer, { maxWords }), modelId, usage: isRecord(answer?.usage) ? answer.usage : null };
 }
 
-module.exports = { requestPronunciationFeedback, parseFeedback, MAX_WORDS, FEEDBACK_PATH };
+/** Sends one recording and its reference sentence to an audio-input model and reads its feedback. */
+function requestPronunciationFeedback({ wav, referenceText, languageFull, modelId, key, fetchImpl, signal }) {
+  return askForFeedback({
+    wav,
+    systemPrompt: SYSTEM_PROMPT,
+    intro: `Target language and variety: ${languageFull}.\nSentence to say: ${referenceText}`,
+    modelId,
+    key,
+    fetchImpl,
+    signal,
+  });
+}
+
+/**
+ * Sends a whole-fragment reading and the text the learner read to an audio-input model.
+ * A reading takes longer to listen to, so its request may take longer too.
+ */
+function requestReadingFeedback({ wav, referenceText, languageFull, modelId, key, fetchImpl, signal }) {
+  return askForFeedback({
+    wav,
+    systemPrompt: READING_SYSTEM_PROMPT,
+    intro: `Target language and variety: ${languageFull}.\nText the learner read aloud:\n${referenceText}`,
+    modelId,
+    key,
+    fetchImpl,
+    signal,
+    timeoutMs: 90_000,
+    maxWords: READING_MAX_WORDS,
+  });
+}
+
+module.exports = { requestPronunciationFeedback, requestReadingFeedback, parseFeedback, MAX_WORDS, READING_MAX_WORDS, FEEDBACK_PATH };

@@ -34,7 +34,7 @@ test('each register gets the book\'s role description plus the output rules', ()
   assert.match(casual, /^NY Speak Easy serves as an English spoken adviser/);
   assert.match(casual, /\{"brief":\[.*\],"elaborate":\[.*\]\}/);
   for (const prompt of [formal, casual]) assert.match(prompt, /about 20 words at most/);
-  assert.throws(() => translationSystemPrompt('poetic', 'zh-CN', 'en-US'), /场景/);
+  assert.throws(() => translationSystemPrompt('poetic', 'zh-CN', 'en-US'), /setting must be formal/);
   assert.equal(translationUserPrompt('你好', 'zh-CN'), 'Chinese passage:\n\n你好');
 });
 
@@ -138,8 +138,8 @@ test('a reply for another pair is read by its "native" and "target" keys into th
 });
 
 test('a reply is only read with the keys of its own pair', () => {
-  assert.throws(() => parseTranslation(japaneseReply, 'formal', ORIGINAL_KEYS), /不是预期的格式/);
-  assert.throws(() => parseTranslation(formalReply, 'formal', GENERAL_KEYS), /不是预期的格式/);
+  assert.throws(() => parseTranslation(japaneseReply, 'formal', ORIGINAL_KEYS), /expected format/);
+  assert.throws(() => parseTranslation(formalReply, 'formal', GENERAL_KEYS), /expected format/);
 });
 
 test('code fences, surrounding prose and stray whitespace are tolerated', () => {
@@ -153,8 +153,8 @@ test('unusable replies are refused with one message', () => {
     ['{"sentences":"x"}', 'formal'], ['{broken', 'formal'], [formalReply, 'casual'], ['{"brief":[{"zh":"a","en":"b"}]}', 'casual'],
     [JSON.stringify({ sentences: Array.from({ length: 61 }, () => ({ zh: '好', en: 'ok' })) }), 'formal'],
   ];
-  for (const [reply, register] of cases) assert.throws(() => parseTranslation(reply, register, ORIGINAL_KEYS), /不是预期的格式/, reply.slice(0, 30));
-  assert.throws(() => parseTranslation(formalReply, 'poetic', ORIGINAL_KEYS), /场景/);
+  for (const [reply, register] of cases) assert.throws(() => parseTranslation(reply, register, ORIGINAL_KEYS), /expected format/, reply.slice(0, 30));
+  assert.throws(() => parseTranslation(formalReply, 'poetic', ORIGINAL_KEYS), /setting must be formal/);
 });
 
 const CHEAP = { provider: 'fixture', id: 'cheap-model' };
@@ -199,7 +199,7 @@ test('translatePassage follows the language pair in the settings', async () => {
 test('translatePassage does not read a reply in the original keys for another pair', async () => {
   const inference = fakeInference({ reply: formalReply });
   const settings = { ...defaultSettings(), targetLanguage: 'en-GB' };
-  await assert.rejects(translatePassage({ inference, settings, register: 'formal', text: '你好' }), /不是预期的格式/);
+  await assert.rejects(translatePassage({ inference, settings, register: 'formal', text: '你好' }), /expected format/);
 });
 
 test('the plugin\'s own model override wins over the cheap slot', async () => {
@@ -212,17 +212,17 @@ test('the plugin\'s own model override wins over the cheap slot', async () => {
 test('translatePassage explains what is wrong before or after calling the model', async () => {
   const settings = defaultSettings();
   const cases = [
-    [{ inference: fakeInference(), text: '   ' }, /请先写下/, 0],
-    [{ inference: fakeInference(), text: undefined }, /请先写下/, 0],
-    [{ inference: fakeInference(), text: '长'.repeat(2001) }, /超过 2000 字/, 0],
-    [{ inference: fakeInference(), text: '你好', register: 'poetic' }, /场景/, 0],
-    [{ inference: fakeInference(), text: '你好', settings: { ...settings, targetLanguage: 'xx-XX' } }, /不支持这种语言/, 0],
-    [{ inference: fakeInference(), text: '你好', settings: { ...settings, nativeLanguage: undefined } }, /不支持这种语言/, 0],
-    [{ inference: fakeInference(), text: '你好', settings: { ...settings, targetLanguage: settings.nativeLanguage } }, /母语和学习语言不能相同/, 0],
-    [{ inference: fakeInference({ cheap: null }), text: '你好' }, /还没有可用的模型/, 0],
-    [{ inference: fakeInference(), text: '你好', settings: { ...settings, modelOverride: { provider: 'gone', id: 'x' } } }, /现在不可用/, 0],
-    [{ inference: fakeInference({ stopReason: 'error', errorMessage: 'overloaded' }), text: '你好' }, /翻译没有完成：overloaded/, 1],
-    [{ inference: fakeInference({ reply: 'no json here' }), text: '你好' }, /不是预期的格式/, 1],
+    [{ inference: fakeInference(), text: '   ' }, /Write down/, 0],
+    [{ inference: fakeInference(), text: undefined }, /Write down/, 0],
+    [{ inference: fakeInference(), text: '长'.repeat(2001) }, /longer than 2000 characters/, 0],
+    [{ inference: fakeInference(), text: '你好', register: 'poetic' }, /setting must be formal/, 0],
+    [{ inference: fakeInference(), text: '你好', settings: { ...settings, targetLanguage: 'xx-XX' } }, /language is not supported/, 0],
+    [{ inference: fakeInference(), text: '你好', settings: { ...settings, nativeLanguage: undefined } }, /language is not supported/, 0],
+    [{ inference: fakeInference(), text: '你好', settings: { ...settings, targetLanguage: settings.nativeLanguage } }, /must be different/, 0],
+    [{ inference: fakeInference({ cheap: null }), text: '你好' }, /No model is available/, 0],
+    [{ inference: fakeInference(), text: '你好', settings: { ...settings, modelOverride: { provider: 'gone', id: 'x' } } }, /is not available/, 0],
+    [{ inference: fakeInference({ stopReason: 'error', errorMessage: 'overloaded' }), text: '你好' }, /translation did not finish: overloaded/, 1],
+    [{ inference: fakeInference({ reply: 'no json here' }), text: '你好' }, /expected format/, 1],
   ];
   for (const [overrides, expected, calls] of cases) {
     await assert.rejects(translatePassage({ settings, register: 'formal', ...overrides }), expected);

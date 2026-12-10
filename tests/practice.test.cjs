@@ -51,7 +51,7 @@ test('the first successful recall schedules the sentence for the next study day'
   const { schedule } = state.sentences[SENTENCE];
   assert.deepEqual([schedule.state, schedule.scheduled_days, schedule.dueDay, schedule.reps], [2, 1, '2026-11-15', 1]);
   assert.equal(recallStatus(state, state.sentences[SENTENCE], now), 'scheduled');
-  assert.throws(() => judgeRecall(state, { attemptId: attemptId(2), sentenceId: SENTENCE, said: true, now }), /已经在复习里了/);
+  assert.throws(() => judgeRecall(state, { attemptId: attemptId(2), sentenceId: SENTENCE, said: true, now }), /already in review/);
 });
 
 test('a missed recall schedules nothing and comes back on the next study day, which starts at 4 a.m.', () => {
@@ -61,7 +61,7 @@ test('a missed recall schedules nothing and comes back on the next study day, wh
   assert.equal(sentence.schedule, null);
   assert.equal(recallStatus(state, sentence, at('2026-11-14T23:45:00')), 'tomorrow');
   assert.equal(recallStatus(state, sentence, at('2026-11-15T03:59:00')), 'tomorrow');
-  assert.throws(() => judgeRecall(state, { attemptId: attemptId(2), sentenceId: SENTENCE, said: true, now: at('2026-11-15T03:59:00') }), /明天再试/);
+  assert.throws(() => judgeRecall(state, { attemptId: attemptId(2), sentenceId: SENTENCE, said: true, now: at('2026-11-15T03:59:00') }), /Try again tomorrow/);
   assert.equal(recallStatus(state, sentence, at('2026-11-15T04:01:00')), 'pending');
   judgeRecall(state, { attemptId: attemptId(2), sentenceId: SENTENCE, said: true, now: at('2026-11-15T04:01:00') });
   assert.equal(sentence.schedule.dueDay, '2026-11-16');
@@ -78,8 +78,8 @@ test('a transcript comparison never creates a schedule', () => {
 test('attempt input is validated', () => {
   const base = { attemptId: attemptId(1), sentenceId: SENTENCE, said: true, now: 1 };
   const refused = [
-    [{ attemptId: 'nope' }, /练习记录编号无效/], [{ sentenceId: 'missing' }, /找不到这一句/], [{ sentenceId: '__proto__' }, /找不到这一句/],
-    [{ said: 'yes' }, /请选择/], [{ responseMs: -1 }, /用时不对/], [{ speakMs: Infinity }, /用时不对/],
+    [{ attemptId: 'nope' }, /practice record id is not valid/], [{ sentenceId: 'missing' }, /sentence was not found/], [{ sentenceId: '__proto__' }, /sentence was not found/],
+    [{ said: 'yes' }, /Choose/], [{ responseMs: -1 }, /duration is not valid/], [{ speakMs: Infinity }, /duration is not valid/],
   ];
   for (const [overrides, expected] of refused) {
     const state = stateWithSentence();
@@ -87,9 +87,9 @@ test('attempt input is validated', () => {
     assert.equal(state.sentences[SENTENCE].schedule, null);
   }
   const state = stateWithSentence();
-  assert.throws(() => recordComparison(state, { attemptId: attemptId(1), sentenceId: SENTENCE, kind: 'listen', comparison: null, now: 1 }), /练习类型/);
+  assert.throws(() => recordComparison(state, { attemptId: attemptId(1), sentenceId: SENTENCE, kind: 'listen', comparison: null, now: 1 }), /Unknown kind/);
   recordComparison(state, { attemptId: attemptId(1), sentenceId: SENTENCE, kind: 'shadow', comparison: null, now: 1 });
-  assert.throws(() => judgeRecall(state, base), /已经用在别处/);
+  assert.throws(() => judgeRecall(state, base), /already used elsewhere/);
 });
 
 test('the shadowing average covers the ten most recent compared shadow attempts only', () => {
@@ -162,7 +162,7 @@ test('shadowing: a recording with no speech is reported and not logged', async t
   const backend = harness(t);
   const { sentenceIds } = await passageReady(backend);
   backend.hear(['   ']);
-  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(1), sentenceId: sentenceIds[0], kind: 'shadow', wavBase64 }), /没有听到这句话/);
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(1), sentenceId: sentenceIds[0], kind: 'shadow', wavBase64 }), /sentence was not heard/);
   assert.equal((await backend.call('get-state')).shadowAverage, null);
   assert.equal(JSON.parse(fs.readFileSync(path.join(backend.dataDirectory, 'store.json'), 'utf8')).attempts.length, 0);
 });
@@ -173,7 +173,7 @@ test('recall: said sentences are scheduled, missed ones wait, and the view says 
   await backend.call('judge-recall', { attemptId: attemptId(1), sentenceId: sentenceIds[0], said: true, responseMs: 1800, speakMs: 2500 });
   const state = await backend.call('judge-recall', { attemptId: attemptId(2), sentenceId: sentenceIds[1], said: false, responseMs: 9000 });
   assert.deepEqual(state.passages[0].sentences.map(sentence => [sentence.recall, sentence.schedule?.scheduled_days ?? null]), [['scheduled', 1], ['tomorrow', null]]);
-  await assert.rejects(backend.call('judge-recall', { attemptId: attemptId(3), sentenceId: sentenceIds[1], said: true }), /明天再试/);
+  await assert.rejects(backend.call('judge-recall', { attemptId: attemptId(3), sentenceId: sentenceIds[1], said: true }), /Try again tomorrow/);
   backend.hear(['I will tell him about it']);
   const scored = await backend.call('score-attempt', { attemptId: attemptId(1), sentenceId: sentenceIds[0], kind: 'recall', wavBase64 });
   assert.equal(scored.state.shadowAverage, null, 'recall comparisons are kept apart from the shadowing average');
@@ -184,7 +184,7 @@ test('whole-passage readings: the first is kept for good, later ones replace eac
   const { passageId } = await passageReady(backend);
   const reading = text => ({ passageId, base64: Buffer.from(text).toString('base64'), mime: 'audio/webm;codecs=opus', seconds: 42.5 });
   const heard = async slot => Buffer.from((await backend.call('reading-audio', { passageId, slot })).base64, 'base64').toString();
-  await assert.rejects(backend.call('reading-audio', { passageId, slot: 'first' }), /还没有这段录音/);
+  await assert.rejects(backend.call('reading-audio', { passageId, slot: 'first' }), /does not exist yet/);
 
   let state = await backend.call('save-reading', reading('take one'));
   assert.deepEqual([state.passages[0].firstReading.seconds, state.passages[0].latestReading], [42.5, null]);
@@ -195,11 +195,11 @@ test('whole-passage readings: the first is kept for good, later ones replace eac
   assert.deepEqual(fs.readdirSync(path.join(backend.dataDirectory, 'readings')).sort(), [`${passageId}.first`, `${passageId}.latest`]);
 
   const refused = [
-    [{ mime: 'text/html' }, /录音格式/], [{ mime: 'audio/webm\r\nx' }, /录音格式/], [{ seconds: 0 }, /时长/], [{ seconds: 601 }, /时长/],
-    [{ base64: '' }, /为空或太长/], [{ passageId: 'missing' }, /找不到这一段/],
+    [{ mime: 'text/html' }, /recording format/], [{ mime: 'audio/webm\r\nx' }, /recording format/], [{ seconds: 0 }, /length of the recording/], [{ seconds: 601 }, /length of the recording/],
+    [{ base64: '' }, /empty or too long/], [{ passageId: 'missing' }, /passage was not found/],
   ];
   for (const [overrides, expected] of refused) await assert.rejects(backend.call('save-reading', { ...reading('x'), ...overrides }), expected, JSON.stringify(overrides));
-  await assert.rejects(backend.call('reading-audio', { passageId, slot: '../../secrets' }), /还没有这段录音/);
+  await assert.rejects(backend.call('reading-audio', { passageId, slot: '../../secrets' }), /does not exist yet/);
 
   await backend.call('delete-passage', { passageId });
   assert.deepEqual(fs.readdirSync(path.join(backend.dataDirectory, 'readings')), []);

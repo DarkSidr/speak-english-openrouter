@@ -21,9 +21,9 @@ export function conversationScreen(app, root, signal) {
   let userPaused = false;
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
-  header.append(el('span', 'se-muted', t('自由对话 · CEFR {level}', { level: app.state.settings.cefrLevel })));
-  const intro = el('p', 'se-muted', t('随便聊：你说一句，模型回答并读给你听，还会轻轻纠正你的说法。每轮都会产生语音和模型费用。'));
+  app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  header.append(el('span', 'se-muted', t('Free conversation · CEFR {level}', { level: app.state.settings.cefrLevel })));
+  const intro = el('p', 'se-muted', t('Talk about anything: say a sentence, the model answers and reads its reply aloud, and it gently corrects your wording. Every turn costs speech and model credit.'));
   const handsFreeHint = el('p', 'se-muted');
   handsFreeHint.hidden = true;
   const list = el('div', 'se-conversation');
@@ -37,23 +37,23 @@ export function conversationScreen(app, root, signal) {
   handsFreeControls.hidden = true;
   const status = el('p', 'se-status');
   const actions = el('div', 'se-actions');
-  const recordButton = app.ui.button(actions, t('● 开始说话'), () => toggle(), signal, { variant: 'default' });
-  const finishButton = app.ui.button(actions, t('结束对话'), () => summary(), signal, { variant: 'ghost', disabled: true });
+  const recordButton = app.ui.button(actions, t('● Start speaking'), () => toggle(), signal, { variant: 'default' });
+  const finishButton = app.ui.button(actions, t('Finish conversation'), () => summary(), signal, { variant: 'ghost', disabled: true });
   const error = errorLine(root);
   root.append(header, intro, handsFreeHint, handsFreeStatus, handsFreeLevel, list, handsFreeControls, status, actions);
 
   function correctionLine(fix) {
-    return t('{original} → {better}：{why}', { original: fix.learner, better: fix.better, why: fix.why });
+    return t('{original} → {better}: {why}', { original: fix.learner, better: fix.better, why: fix.why });
   }
 
   function bubble(turn) {
     const box = el('div', `se-bubble se-${turn.role === 'user' ? 'learner' : 'tutor'}`);
-    box.append(el('p', 'se-bubble-label', turn.role === 'user' ? t('你说') : t('对话伙伴')));
+    box.append(el('p', 'se-bubble-label', turn.role === 'user' ? t('You') : t('Conversation partner')));
     box.append(el('p', 'se-bubble-text', turn.text));
     if (turn.audio) {
       const controls = el('div', 'se-actions');
       box.append(controls);
-      app.ui.button(controls, t('▶ 再听一遍'), () => void answers.play(turn.audio.base64, turn.audio.mime), signal, { variant: 'ghost' });
+      app.ui.button(controls, t('▶ Play again'), () => void answers.play(turn.audio.base64, turn.audio.mime), signal, { variant: 'ghost' });
     }
     if (turn.corrections?.length > 0) {
       const fixes = el('ul', 'se-corrections');
@@ -76,8 +76,8 @@ export function conversationScreen(app, root, signal) {
     if (busy) return;
     busy = true;
     if (handsFree && !handsFreeFailed) handsFree.pause('processing');
-    recordButton.update({ disabled: true, label: t('● 开始说话') });
-    status.textContent = t('正在转写和思考…');
+    recordButton.update({ disabled: true, label: t('● Start speaking') });
+    status.textContent = t('Transcribing and thinking…');
     error.clear();
     try {
       const { wav } = await blobToWav(blob);
@@ -119,9 +119,9 @@ export function conversationScreen(app, root, signal) {
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { status.textContent = t('正在录音… 说完再按一次。'); recordButton.update({ label: t('■ 停止') }); },
-    onTake: taken => { recordButton.update({ label: t('● 开始说话') }); void send(taken); },
-    onError: cause => { recordButton.update({ label: t('● 开始说话') }); status.textContent = ''; error.show(cause); },
+    onStart: () => { status.textContent = t('Recording… press again when you finish.'); recordButton.update({ label: t('■ Stop') }); },
+    onTake: taken => { recordButton.update({ label: t('● Start speaking') }); void send(taken); },
+    onError: cause => { recordButton.update({ label: t('● Start speaking') }); status.textContent = ''; error.show(cause); },
   });
 
   const handsFree = app.state.settings.handsFree ? createHandsFree({
@@ -149,17 +149,17 @@ export function conversationScreen(app, root, signal) {
     }
     handsFreeStatus.className = `se-status se-hands-free-status se-hf-${state}`;
     if (state !== 'listening' && state !== 'recording') handsFreeFill.style.width = '0%';
-    handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说一句…')
-      : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
-        : state === 'processing' ? t('免提：正在处理…')
-          : state === 'speaking' ? t('免提：正在播放回答，暂时不录音。')
-            : state === 'error' ? t('免提：出错了，请改用手动录音。')
-              : t('免提：已暂停。');
-    pauseButton?.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    handsFreeStatus.textContent = state === 'listening' ? t('Hands-free: listening, say something…')
+      : state === 'recording' ? t('Hands-free: recording; it will send after you pause.')
+        : state === 'processing' ? t('Hands-free: processing…')
+          : state === 'speaking' ? t('Hands-free: playing the answer; not listening meanwhile.')
+            : state === 'error' ? t('Hands-free: something went wrong; use manual recording.')
+              : t('Hands-free: paused.');
+    pauseButton?.update({ label: state === 'listening' || state === 'recording' ? t('Pause hands-free') : t('Resume hands-free') });
     forceSendButton?.update({ disabled: state !== 'recording' });
     cancelTakeButton?.update({ disabled: state !== 'recording' });
     if (!handsFreeFailed) {
-      recordButton.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+      recordButton.update({ label: state === 'listening' || state === 'recording' ? t('Pause hands-free') : t('Resume hands-free') });
     }
   }
 
@@ -170,7 +170,7 @@ export function conversationScreen(app, root, signal) {
 
   async function startHandsFree() {
     if (!handsFree || handsFreeFailed) return;
-    handsFreeStatus.textContent = t('免提：正在打开麦克风…');
+    handsFreeStatus.textContent = t('Hands-free: opening the microphone…');
     try {
       await handsFree.start();
     } catch (cause) {
@@ -178,7 +178,7 @@ export function conversationScreen(app, root, signal) {
       handsFreeStatus.hidden = true;
       handsFreeLevel.hidden = true;
       handsFreeControls.hidden = true;
-      recordButton.update({ label: t('● 开始说话') });
+      recordButton.update({ label: t('● Start speaking') });
       error.show(cause);
     }
   }
@@ -188,10 +188,10 @@ export function conversationScreen(app, root, signal) {
     handsFreeLevel.hidden = false;
     handsFreeControls.hidden = false;
     handsFreeHint.hidden = false;
-    handsFreeHint.textContent = t('免提已开启：直接说话，停顿约 {seconds} 秒后自动发送；回复播完会自动继续听。', { seconds: (app.state.settings.vadSilenceMs / 1000).toFixed(1) });
-    pauseButton = app.ui.button(handsFreeControls, t('暂停免提'), () => toggle(), signal, { variant: 'ghost' });
-    forceSendButton = app.ui.button(handsFreeControls, t('立即发送'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
-    cancelTakeButton = app.ui.button(handsFreeControls, t('取消这段录音'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
+    handsFreeHint.textContent = t('Hands-free is on: just speak; after about {seconds} s of silence the take is sent, and listening resumes when the answer finishes.', { seconds: (app.state.settings.vadSilenceMs / 1000).toFixed(1) });
+    pauseButton = app.ui.button(handsFreeControls, t('Pause hands-free'), () => toggle(), signal, { variant: 'ghost' });
+    forceSendButton = app.ui.button(handsFreeControls, t('Send now'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
+    cancelTakeButton = app.ui.button(handsFreeControls, t('Discard this recording'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
   }
 
   function toggle() {
@@ -220,17 +220,17 @@ export function conversationScreen(app, root, signal) {
     const fixes = turns.flatMap(turn => turn.corrections ?? []);
     root.replaceChildren();
     const back = el('div', 'se-header');
-    app.ui.button(back, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
-    root.append(back, el('h2', 'se-title', t('对话结束')));
-    root.append(el('p', '', t('这一轮你说了 {count} 次。', { count: turns.filter(turn => turn.role === 'user').length })));
-    if (fixes.length === 0) root.append(el('p', 'se-muted', t('没有需要纠正的地方。')));
+    app.ui.button(back, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+    root.append(back, el('h2', 'se-title', t('Conversation finished')));
+    root.append(el('p', '', t('You spoke {count} times this conversation.', { count: turns.filter(turn => turn.role === 'user').length })));
+    if (fixes.length === 0) root.append(el('p', 'se-muted', t('Nothing needed correcting.')));
     else {
-      root.append(el('p', 'se-label', t('可以改进的说法')));
+      root.append(el('p', 'se-label', t('Phrases that can be improved')));
       const listNode = el('ul', 'se-corrections');
       for (const fix of fixes) listNode.append(el('li', '', correctionLine(fix)));
       root.append(listNode);
     }
-    app.ui.button(root, t('回到每日练习'), () => app.go({ name: 'home' }), signal, { variant: 'default' });
+    app.ui.button(root, t('Back to daily practice'), () => app.go({ name: 'home' }), signal, { variant: 'default' });
   }
 
   render();

@@ -57,7 +57,6 @@ function upgradeFromVersion2(state) {
   settings.ttsVoice = '';
   settings.questionVoice = '';
   settings.sttModel = '';
-  if (typeof settings.language !== 'string') settings.language = 'zh';
   state.version = 3;
 }
 

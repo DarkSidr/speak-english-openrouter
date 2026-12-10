@@ -16,9 +16,9 @@ function option(title) {
 export function suggestExplanation(app, body, scope, sentence, { onExplain, onNext }) {
   const { misses } = findSentence(app.state, sentence.id).sentence;
   const actions = el('div', 'se-actions');
-  body.replaceChildren(el('p', 'se-native', sentence.native), el('p', 'se-target se-target-large', sentence.target), el('p', '', t('这一句已经 {misses} 次没说出来了。看看讲解，找出卡在哪里？', { misses })), actions);
-  app.ui.button(actions, t('看讲解'), onExplain, scope, { variant: 'default', key: 'explain' });
-  app.ui.button(actions, t('下一句 →'), onNext, scope, { key: 'next' });
+  body.replaceChildren(el('p', 'se-native', sentence.native), el('p', 'se-target se-target-large', sentence.target), el('p', '', t('You have missed this sentence {misses} times. See the explanation to find out where you get stuck?', { misses })), actions);
+  app.ui.button(actions, t('See the explanation'), onExplain, scope, { variant: 'default', key: 'explain' });
+  app.ui.button(actions, t('Next →'), onNext, scope, { key: 'next' });
 }
 
 /**
@@ -51,10 +51,10 @@ export function openExplanation(app, body, signal, sentenceId, onDone) {
   const button = (parent, label, action, options) => app.ui.button(parent, label, action, step.signal, options);
 
   function showClassify() {
-    const actions = frame(t('先分清缺的是什么'), el('p', 'se-cue', sentence.native), el('p', '', t('不限时间，看着{language}把这句话再说一遍，然后自己判断。', { language: languageName(passage.nativeLanguage) })));
-    button(actions, t('还是说不出来'), askModel, { key: 'no' });
-    button(actions, t('能说出来'), recordSpeedGap, { key: 'yes' });
-    button(actions, t('返回'), () => done(false), { variant: 'ghost' });
+    const actions = frame(t('First, what is missing?'), el('p', 'se-cue', sentence.native), el('p', '', t('With no time limit, look at the {language}, say the sentence once more, then judge for yourself.', { language: languageName(passage.nativeLanguage) })));
+    button(actions, t('Still can\'t say it'), askModel, { key: 'no' });
+    button(actions, t('I can say it'), recordSpeedGap, { key: 'yes' });
+    button(actions, t('Back'), () => done(false), { variant: 'ghost' });
   }
 
   async function recordSpeedGap() {
@@ -66,12 +66,12 @@ export function openExplanation(app, body, signal, sentenceId, onDone) {
       if (!scope.signal.aborted) error.show(cause);
       return;
     }
-    const actions = frame(t('缺的是速度'), el('p', '', t('不限时能说出来，说明这句话你已经会了，缺的只是速度。不需要讲解，继续按排期练就行。')));
-    button(actions, t('好的'), () => done(false), { variant: 'default', key: 'next' });
+    const actions = frame(t('Only speed is missing'), el('p', '', t('You can say it without a time limit, so you know this sentence; only speed is missing. No explanation is needed: keep practising on schedule.')));
+    button(actions, t('OK'), () => done(false), { variant: 'default', key: 'next' });
   }
 
   async function askModel() {
-    frame(t('讲解'), el('p', 'se-muted', t('正在请模型讲解，大约十几秒…')));
+    frame(t('Explain'), el('p', 'se-muted', t('Asking the model for an explanation; this takes ten seconds or so…')));
     try {
       const { explanation, state } = await app.call('explain-sentence', { sentenceId });
       if (scope.signal.aborted) return;
@@ -79,31 +79,31 @@ export function openExplanation(app, body, signal, sentenceId, onDone) {
       showExplanation(explanation);
     } catch (cause) {
       if (scope.signal.aborted) return;
-      const actions = frame(t('讲解'));
+      const actions = frame(t('Explain'));
       error.show(cause);
-      button(actions, t('再试一次'), askModel);
-      button(actions, t('返回'), () => done(false), { variant: 'ghost' });
+      button(actions, t('Try again'), askModel);
+      button(actions, t('Back'), () => done(false), { variant: 'ghost' });
     }
   }
 
   function showExplanation(explanation) {
     const difficulties = el('ul', 'se-hints');
     for (const item of explanation.difficulty) difficulties.append(el('li', '', item));
-    const simpler = option(t('更简单的说法'));
+    const simpler = option(t('A simpler way to say it'));
     simpler.append(el('p', 'se-target', explanation.simpler.target), el('p', 'se-muted', explanation.simpler.why));
     const content = [el('p', 'se-native', sentence.native), el('p', 'se-target', sentence.target), difficulties, simpler];
     let split = null;
     if (explanation.split) {
-      split = option(t('拆成两句'));
+      split = option(t('Split into two sentences'));
       for (const part of explanation.split) split.append(el('p', 'se-native', part.native), el('p', 'se-target', part.target));
       content.push(split);
     }
-    content.push(el('p', 'se-muted', t('采用后，这张卡换成新句子：语音重新合成，回到段落里重新试背，排期从头开始。原句的练习记录会删除。')));
-    const actions = frame(t('这句难在哪里'), ...content);
-    app.ui.confirmButton(simpler, t('采用这个说法'), () => adopt('simpler'), step.signal);
-    if (split) app.ui.confirmButton(split, t('采用拆分'), () => adopt('split'), step.signal);
-    button(actions, t('不采用，继续练原句'), () => done(false), { variant: 'default', key: 'next' });
-    button(actions, t('重新讲解'), askModel, { variant: 'ghost' });
+    content.push(el('p', 'se-muted', t('Adopting replaces this card with the new sentence: its audio is synthesized again, it goes back to the passage for recall, and its schedule starts over. The practice record of the old sentence is deleted.')));
+    const actions = frame(t('Why this sentence is hard'), ...content);
+    app.ui.confirmButton(simpler, t('Adopt this wording'), () => adopt('simpler'), step.signal);
+    if (split) app.ui.confirmButton(split, t('Adopt the split'), () => adopt('split'), step.signal);
+    button(actions, t('Keep the original sentence'), () => done(false), { variant: 'default', key: 'next' });
+    button(actions, t('Explain again'), askModel, { variant: 'ghost' });
   }
 
   /** Synthesizes the new sentences one by one. Returns the first failure, or null. */
@@ -131,12 +131,12 @@ export function openExplanation(app, body, signal, sentenceId, onDone) {
       if (!scope.signal.aborted) error.show(cause);
       return;
     }
-    frame(t('已换成新卡'), el('p', 'se-muted', t('正在合成新句子的语音…')));
+    frame(t('Card replaced'), el('p', 'se-muted', t('Synthesizing audio for the new sentence…')));
     const failure = await synthesize(sentenceIds);
     if (scope.signal.aborted) return;
-    const actions = frame(t('已换成新卡'), el('p', '', t('新句子在段落里等你试背，说出来后重新进入复习。')));
-    if (failure) { error.show(failure); actions.before(el('p', 'se-muted', t('语音没有合成成功，可以到段落页重试。'))); }
-    button(actions, t('继续'), () => done(true), { variant: 'default', key: 'next' });
+    const actions = frame(t('Card replaced'), el('p', '', t('The new sentence waits in the passage for recall, and enters review again once you can say it.')));
+    if (failure) { error.show(failure); actions.before(el('p', 'se-muted', t('The audio could not be synthesized. You can try again on the passage page.'))); }
+    button(actions, t('Continue'), () => done(true), { variant: 'default', key: 'next' });
   }
 
   if (sentence.explanation) showExplanation(sentence.explanation);

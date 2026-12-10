@@ -10,7 +10,7 @@ import { shouldAnalyseAutomatically } from './feedback-policy.js';
 import { t } from './i18n.js';
 
 function averageText(average) {
-  return average ? t('最近 {count} 句平均词匹配 {score}%', { count: average.count, score: average.matchRate }) : '';
+  return average ? t('Average word match of the last {count} sentences: {score}%', { count: average.count, score: average.matchRate }) : '';
 }
 
 /** Shadowing: hear one sentence, record it, see which words were off, then repeat or move on. */
@@ -28,7 +28,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
   let lastWavBase64 = null;
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
+  app.ui.button(header, t('← Back to passage'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
   const position = el('span', 'se-muted');
   const average = el('span', 'se-muted', averageText(app.state.shadowAverage));
   header.append(position, average);
@@ -52,7 +52,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
   card.append(meaning, spoken, hint, listen, handsFreeStatus, handsFreeLevel, handsFreeControls, status, result, aiFeedback);
   root.append(header, card);
   const error = errorLine(root);
-  const keyboardHint = el('p', 'se-muted', t('按空格开始录音，说完再按一次空格。'));
+  const keyboardHint = el('p', 'se-muted', t('Press Space to start recording, and again when you have finished.'));
   root.append(after, keyboardHint);
 
   let resumeAfterPlayback = false;
@@ -69,11 +69,11 @@ export function shadowScreen(app, root, signal, { passageId }) {
       if (handsFree && resumeAfterPlayback && !signal.aborted) handsFree.resume();
     }
   }
-  app.ui.button(listen, t('▶ 原声'), playOriginal, signal);
-  app.keys.bind('reference', { run: playOrStop(player, playOriginal), label: t('原声') }, signal);
+  app.ui.button(listen, t('▶ Reference'), playOriginal, signal);
+  app.keys.bind('reference', { run: playOrStop(player, playOriginal), label: t('Reference') }, signal);
   const rate = slowToggle(listen);
-  const recordButton = app.ui.button(listen, t('● 开始录音'), () => toggle(), signal, { variant: 'default' });
-  const ownButton = app.ui.button(listen, t('▶ 我的录音'), async () => {
+  const recordButton = app.ui.button(listen, t('● Record'), () => toggle(), signal, { variant: 'default' });
+  const ownButton = app.ui.button(listen, t('▶ My recording'), async () => {
     if (!take) return;
     const resume = handsFree?.state() === 'listening';
     handsFree?.pause('speaking');
@@ -85,7 +85,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
     const sentence = sentences[index];
     take = { blob };
     ownButton.update({ disabled: false });
-    status.textContent = t('正在转写和比对…');
+    status.textContent = t('Transcribing and comparing…');
     try {
       const { wav } = await blobToWav(blob);
       lastWavBase64 = toBase64(wav);
@@ -109,16 +109,16 @@ export function shadowScreen(app, root, signal, { passageId }) {
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { status.textContent = t('正在录音…'); recordButton.update({ label: t('■ 停止') }); },
-    onTake: taken => { recordButton.update({ label: t('● 开始录音') }); void score(taken); },
-    onError: cause => { recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; error.show(cause); },
+    onStart: () => { status.textContent = t('Recording…'); recordButton.update({ label: t('■ Stop') }); },
+    onTake: taken => { recordButton.update({ label: t('● Record') }); void score(taken); },
+    onError: cause => { recordButton.update({ label: t('● Record') }); status.textContent = ''; error.show(cause); },
   });
 
   const handsFree = app.state.settings.handsFree ? createHandsFree({
     signal,
     settings: app.state.settings,
     onState: state => renderHandsFreeState(state),
-    onUtterance: taken => { recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; void score(taken); },
+    onUtterance: taken => { recordButton.update({ label: t('● Record') }); status.textContent = ''; void score(taken); },
     onError: cause => {
       if (cause?.code === 'silent-microphone') silentMicrophone = true;
       error.show(cause);
@@ -139,13 +139,13 @@ export function shadowScreen(app, root, signal, { passageId }) {
     }
     handsFreeStatus.className = `se-status se-hands-free-status se-hf-${state}`;
     if (state !== 'listening' && state !== 'recording') handsFreeFill.style.width = '0%';
-    handsFreeStatus.textContent = state === 'listening' ? t('免提：正在听，请说这句话…')
-      : state === 'recording' ? t('免提：正在录音，停顿后会发送。')
-        : state === 'processing' ? t('免提：正在处理这段录音…')
-          : state === 'speaking' ? t('免提：正在播放，暂时不录音。')
-            : state === 'error' ? t('免提：出错了，请改用手动录音。')
-              : t('免提：已暂停。');
-    listenToggle?.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    handsFreeStatus.textContent = state === 'listening' ? t('Hands-free: listening, say this sentence…')
+      : state === 'recording' ? t('Hands-free: recording; it will send after you pause.')
+        : state === 'processing' ? t('Hands-free: processing this recording…')
+          : state === 'speaking' ? t('Hands-free: playing; not listening meanwhile.')
+            : state === 'error' ? t('Hands-free: something went wrong; use manual recording.')
+              : t('Hands-free: paused.');
+    listenToggle?.update({ label: state === 'listening' || state === 'recording' ? t('Pause hands-free') : t('Resume hands-free') });
     forceSendButton?.update({ disabled: state !== 'recording' });
     cancelTakeButton?.update({ disabled: state !== 'recording' });
   }
@@ -153,7 +153,7 @@ export function shadowScreen(app, root, signal, { passageId }) {
   async function startListening() {
     if (!handsFree || handsFreeFailed) return;
     if (handsFree.isActive()) { handsFree.resume(); return; }
-    handsFreeStatus.textContent = t('免提：正在打开麦克风…');
+    handsFreeStatus.textContent = t('Hands-free: opening the microphone…');
     try {
       await handsFree.start();
     } catch (cause) {
@@ -169,14 +169,14 @@ export function shadowScreen(app, root, signal, { passageId }) {
     handsFreeStatus.hidden = false;
     handsFreeLevel.hidden = false;
     handsFreeControls.hidden = false;
-    listenToggle = app.ui.button(handsFreeControls, t('暂停免提'), () => {
+    listenToggle = app.ui.button(handsFreeControls, t('Pause hands-free'), () => {
       const state = handsFree.state();
       if (state === 'listening' || state === 'recording') handsFree.pause();
       else void startListening();
     }, signal, { variant: 'ghost' });
-    forceSendButton = app.ui.button(handsFreeControls, t('立即发送'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
-    cancelTakeButton = app.ui.button(handsFreeControls, t('取消这段录音'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
-    keyboardHint.textContent = t('免提模式已开启：说完这句话，停顿后会自己提交；也可以用空格手动录音。');
+    forceSendButton = app.ui.button(handsFreeControls, t('Send now'), () => handsFree.forceSend(), signal, { variant: 'ghost', disabled: true });
+    cancelTakeButton = app.ui.button(handsFreeControls, t('Discard this recording'), () => handsFree.cancel(), signal, { variant: 'ghost', disabled: true });
+    keyboardHint.textContent = t('Hands-free is on: a pause after the sentence submits it automatically; Space still records manually.');
   }
 
   function toggle() {
@@ -203,12 +203,12 @@ export function shadowScreen(app, root, signal, { passageId }) {
       void analyzePronunciation(sentence);
       return;
     }
-    app.ui.confirmButton(aiFeedback, t('分析发音（AI，会产生费用）'), () => void analyzePronunciation(sentence), feedbackScope.signal, { variant: 'ghost' });
+    app.ui.confirmButton(aiFeedback, t('Analyse pronunciation (AI, costs credit)'), () => void analyzePronunciation(sentence), feedbackScope.signal, { variant: 'ghost' });
   }
 
   async function analyzePronunciation(sentence) {
     const mine = turn;
-    aiFeedback.replaceChildren(el('p', 'se-muted', t('正在分析发音…')));
+    aiFeedback.replaceChildren(el('p', 'se-muted', t('Analysing pronunciation…')));
     try {
       const { feedback } = await app.call('pronunciation-feedback', { sentenceId: sentence.id, wavBase64: lastWavBase64 });
       if (signal.aborted || mine !== turn) return;
@@ -224,25 +224,25 @@ export function shadowScreen(app, root, signal, { passageId }) {
     feedbackScope.abort();
     feedbackScope = lifetime(signal);
     const box = el('div', 'se-feedback-box');
-    box.append(el('p', 'se-label', t('AI 发音分析（实验，不是校准评分）')));
+    box.append(el('p', 'se-label', t('AI pronunciation feedback (experimental, not a calibrated score)')));
     const scores = el('div', 'se-scores');
     scores.append(
-      el('span', 'se-score', t('准确度 {value}%', { value: feedback.accuracy })),
-      el('span', 'se-score', t('流利度 {value}%', { value: feedback.fluency })),
-      el('span', 'se-score', t('完整度 {value}%', { value: feedback.completeness })),
+      el('span', 'se-score', t('Accuracy {value}%', { value: feedback.accuracy })),
+      el('span', 'se-score', t('Fluency {value}%', { value: feedback.fluency })),
+      el('span', 'se-score', t('Completeness {value}%', { value: feedback.completeness })),
     );
     box.append(scores);
     if (feedback.summary) box.append(el('p', '', feedback.summary));
     if (feedback.words.length > 0) {
       const list = el('ul', 'se-word-list');
       for (const item of feedback.words) {
-        const detail = [item.heardAs === '' ? '' : t('听成了 {heard}', { heard: item.heardAs }), item.tip].filter(Boolean).join(' — ');
+        const detail = [item.heardAs === '' ? '' : t('heard as {heard}', { heard: item.heardAs }), item.tip].filter(Boolean).join(' — ');
         list.append(el('li', '', detail === '' ? item.word : `${item.word} · ${detail}`));
       }
       box.append(list);
     }
     aiFeedback.replaceChildren(box);
-    app.ui.button(aiFeedback, t('重新分析（AI）'), () => void analyzePronunciation(sentences[index]), feedbackScope.signal, { variant: 'ghost' });
+    app.ui.button(aiFeedback, t('Analyse again (AI)'), () => void analyzePronunciation(sentences[index]), feedbackScope.signal, { variant: 'ghost' });
   }
 
   function renderHint() {
@@ -253,20 +253,20 @@ export function shadowScreen(app, root, signal, { passageId }) {
     const stored = sentence.pronunciationHint;
     if (stored) {
       const box = el('div', 'se-hint-box');
-      box.append(el('p', 'se-label', t('发音提示（IPA）')));
+      box.append(el('p', 'se-label', t('Pronunciation hint (IPA)')));
       box.append(el('p', 'se-ipa', stored.ipa));
       box.append(el('p', 'se-stress', stored.stress));
       if (stored.tip) box.append(el('p', 'se-muted', stored.tip));
       hint.append(box);
-      app.ui.button(hint, t('重新生成发音提示（AI）'), () => void loadHint(true), hintScope.signal, { variant: 'ghost' });
+      app.ui.button(hint, t('Regenerate hint (AI)'), () => void loadHint(true), hintScope.signal, { variant: 'ghost' });
       return;
     }
-    app.ui.button(hint, t('显示发音提示（IPA）'), () => void loadHint(false), hintScope.signal, { variant: 'ghost' });
+    app.ui.button(hint, t('Show pronunciation hint (IPA)'), () => void loadHint(false), hintScope.signal, { variant: 'ghost' });
   }
 
   async function loadHint(force) {
     const sentence = sentences[index];
-    hint.replaceChildren(el('p', 'se-muted', t('正在生成发音提示…')));
+    hint.replaceChildren(el('p', 'se-muted', t('Generating the pronunciation hint…')));
     try {
       const { hint: next } = await app.call('pronunciation-hint', { sentenceId: sentence.id, force });
       if (signal.aborted) return;
@@ -282,12 +282,12 @@ export function shadowScreen(app, root, signal, { passageId }) {
   function show(next) {
     recorder.cancel();
     handsFree?.pause();
-    recordButton.update({ label: t('● 开始录音') });
+    recordButton.update({ label: t('● Record') });
     turn += 1;
     index = next;
     take = null;
     const sentence = sentences[index];
-    position.textContent = t('分段跟读 · 第 {position}/{total} 句', { position: index + 1, total: sentences.length });
+    position.textContent = t('Shadowing · sentence {position}/{total}', { position: index + 1, total: sentences.length });
     meaning.textContent = sentence.native;
     spoken.replaceChildren();
     appendWithKey(spoken, sentence.target, sentence.keyExpression);
@@ -295,12 +295,12 @@ export function shadowScreen(app, root, signal, { passageId }) {
     aiFeedback.replaceChildren();
     lastWavBase64 = null;
     renderHint();
-    status.textContent = sentence.audio ? '' : t('这一句还没有语音，可以先回段落页合成。');
+    status.textContent = sentence.audio ? '' : t('This sentence has no audio yet. You can synthesize it on the passage page.');
     result.replaceChildren();
     error.clear();
     ownButton.update({ disabled: true });
     previousButton.update({ disabled: index === 0 });
-    nextButton.update({ label: index === sentences.length - 1 ? t('完成，回到段落') : t('下一句 →') });
+    nextButton.update({ label: index === sentences.length - 1 ? t('Done, back to passage') : t('Next →') });
     if (handsFree && !handsFreeFailed) {
       const mine = turn;
       void startListening().then(() => { if (mine === turn && sentence.audio) void playOriginal(); });
@@ -309,9 +309,9 @@ export function shadowScreen(app, root, signal, { passageId }) {
     }
   }
 
-  const previousButton = app.ui.button(after, t('← 上一句'), () => show(index - 1), signal, { variant: 'ghost', key: 'previous' });
-  app.ui.button(after, t('再听一遍'), playOriginal, signal);
-  const nextButton = app.ui.button(after, t('下一句 →'), () => (index === sentences.length - 1 ? app.go({ name: 'passage', passageId }) : show(index + 1)), signal, { key: 'next' });
-  app.keys.bind('record', { run: () => void toggle(), label: t('录音') }, signal);
+  const previousButton = app.ui.button(after, t('← Previous'), () => show(index - 1), signal, { variant: 'ghost', key: 'previous' });
+  app.ui.button(after, t('Play again'), playOriginal, signal);
+  const nextButton = app.ui.button(after, t('Next →'), () => (index === sentences.length - 1 ? app.go({ name: 'passage', passageId }) : show(index + 1)), signal, { key: 'next' });
+  app.keys.bind('record', { run: () => void toggle(), label: t('Record') }, signal);
   show(0);
 }

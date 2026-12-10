@@ -31,9 +31,9 @@ function field(parent, label, control) {
 function lengthGuide(nativeLanguage) {
   const language = languageName(nativeLanguage);
   if (LANGUAGES[nativeLanguage].readBy === 'char') {
-    return { placeholder: t('用{language}写下你想说的话，100 到 150 字左右。', { language }), count: text => t('{count} 字', { count: readingLength(text, nativeLanguage) }) };
+    return { placeholder: t('Write what you want to say in {language}, about 100 to 150 characters.', { language }), count: text => t('{count} characters', { count: readingLength(text, nativeLanguage) }) };
   }
-  return { placeholder: t('用{language}写下你想说的话，60 到 100 词左右。', { language }), count: text => t('{count} 词', { count: readingLength(text, nativeLanguage) }) };
+  return { placeholder: t('Write what you want to say in {language}, about 60 to 100 words.', { language }), count: text => t('{count} words', { count: readingLength(text, nativeLanguage) }) };
 }
 
 /**
@@ -50,11 +50,11 @@ function languageLine(app, parent, signal, error, redraw) {
     box.replaceChildren();
     if (!editing) {
       box.append(el('span', 'se-label', pairLine(app.state.settings)));
-      app.ui.button(box, t('修改'), () => show(true), scope.signal, { variant: 'ghost' });
+      app.ui.button(box, t('Change'), () => show(true), scope.signal, { variant: 'ghost' });
       return;
     }
     mountLanguageRows(app, box, scope.signal, error);
-    app.ui.button(box, t('完成'), redraw, scope.signal);
+    app.ui.button(box, t('Done'), redraw, scope.signal);
   }
   show(false);
 }
@@ -62,7 +62,7 @@ function languageLine(app, parent, signal, error, redraw) {
 /** Step 1: the passage in the learner's own language, and its register. */
 function writeStep(app, root, signal, draft, showConfirm, showWrite) {
   const guide = lengthGuide(app.state.settings.nativeLanguage);
-  root.replaceChildren(el('h1', 'se-title', t('新段落')));
+  root.replaceChildren(el('h1', 'se-title', t('New passage')));
   const pairSlot = el('div');
   root.append(pairSlot);
   const textarea = el('textarea', 'se-input se-passage-input');
@@ -72,20 +72,20 @@ function writeStep(app, root, signal, draft, showConfirm, showWrite) {
   const count = el('span', 'se-muted');
   const updateCount = () => { count.textContent = guide.count(textarea.value); };
   textarea.addEventListener('input', () => { draft.source = textarea.value; updateCount(); }, { signal });
-  field(root, t('想说的话'), textarea);
+  field(root, t('What you want to say'), textarea);
   root.append(count);
   updateCount();
 
-  root.append(el('span', 'se-label', t('场景')));
+  root.append(el('span', 'se-label', t('Setting')));
   radioGroup(root, 'se-register', Object.fromEntries(Object.entries(REGISTER_LABELS).map(([value, label]) => [value, t(label)])), draft.register, value => { draft.register = value; });
   const error = errorLine(root);
   languageLine(app, pairSlot, signal, error, showWrite);
   const actions = el('div', 'se-actions');
   root.append(actions);
   const status = el('span', 'se-muted');
-  app.ui.button(actions, t('翻译'), async () => {
+  app.ui.button(actions, t('Translate'), async () => {
     error.clear();
-    status.textContent = t('正在翻译…');
+    status.textContent = t('Translating…');
     try {
       const { nativeLanguage, targetLanguage, versions } = await app.call('translate', { register: draft.register, text: draft.source });
       if (signal.aborted) return;
@@ -97,7 +97,7 @@ function writeStep(app, root, signal, draft, showConfirm, showWrite) {
       status.textContent = '';
     }
   }, signal, { variant: 'default' });
-  app.ui.button(actions, t('取消'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  app.ui.button(actions, t('Cancel'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   actions.append(status);
   textarea.focus();
 }
@@ -107,9 +107,9 @@ function sentenceEditor(sentence, index, draft) {
   const bind = (control, key) => { control.value = sentence[key]; control.addEventListener('input', () => { sentence[key] = control.value; }); return control; };
   row.append(el('span', 'se-sentence-number', String(index + 1)));
   const fields = el('div', 'se-sentence-fields');
-  field(fields, t('{language}意图', { language: languageName(draft.nativeLanguage) }), bind(el('input', 'se-input'), 'native'));
+  field(fields, t('{language} meaning', { language: languageName(draft.nativeLanguage) }), bind(el('input', 'se-input'), 'native'));
   field(fields, languageName(draft.targetLanguage), bind(el('textarea', 'se-input se-target-input'), 'target'));
-  field(fields, t('关键说法'), bind(el('input', 'se-input'), 'keyExpression'));
+  field(fields, t('Key expression'), bind(el('input', 'se-input'), 'keyExpression'));
   row.append(fields);
   return row;
 }
@@ -117,15 +117,15 @@ function sentenceEditor(sentence, index, draft) {
 /** Step 2: review the whole translation once, edit if needed, then save it. The languages are the ones it was translated between. */
 function confirmStep(app, root, signal, draft, showWrite) {
   const names = { native: languageName(draft.nativeLanguage), target: languageName(draft.targetLanguage) };
-  root.replaceChildren(el('h1', 'se-title', t('确认{language}', { language: names.target })));
-  root.append(el('p', 'se-muted', t('每一句会成为一张卡片：正面是{native}意图，背面是{target}。关键说法会加粗，它必须是{target}句子里的原话。', names)));
+  root.replaceChildren(el('h1', 'se-title', t('Confirm the {language}', { language: names.target })));
+  root.append(el('p', 'se-muted', t('Each sentence becomes a card: the {native} meaning on the front, the {target} on the back. The key expression is shown in bold and must appear word for word in the {target} sentence.', names)));
   const sentences = el('div', 'se-sentence-list');
   const renderSentences = () => {
     const version = draft.versions.find(item => item.id === draft.version);
     sentences.replaceChildren(...version.sentences.map((sentence, index) => sentenceEditor(sentence, index, draft)));
   };
   if (draft.versions.length > 1) {
-    const labels = Object.fromEntries(draft.versions.map(version => [version.id, t('{version}（{count} 句）', { version: t(VERSION_LABELS[version.id]), count: version.sentences.length })]));
+    const labels = Object.fromEntries(draft.versions.map(version => [version.id, t('{version} ({count} sentences)', { version: t(VERSION_LABELS[version.id]), count: version.sentences.length })]));
     radioGroup(root, 'se-version', labels, draft.version, value => { draft.version = value; renderSentences(); });
   }
   root.append(sentences);
@@ -133,7 +133,7 @@ function confirmStep(app, root, signal, draft, showWrite) {
   const error = errorLine(root);
   const actions = el('div', 'se-actions');
   root.append(actions);
-  app.ui.button(actions, t('确认并合成语音'), async () => {
+  app.ui.button(actions, t('Confirm and synthesize audio'), async () => {
     error.clear();
     const version = draft.versions.find(item => item.id === draft.version);
     try {
@@ -147,8 +147,8 @@ function confirmStep(app, root, signal, draft, showWrite) {
       if (!signal.aborted) error.show(cause);
     }
   }, signal, { variant: 'default' });
-  app.ui.button(actions, t('返回修改{language}', { language: names.native }), showWrite, signal);
-  app.ui.button(actions, t('取消'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  app.ui.button(actions, t('Back to edit the {language}', { language: names.native }), showWrite, signal);
+  app.ui.button(actions, t('Cancel'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
 }
 
 /** Intake: write in your own language, pick a register, translate, confirm once. */

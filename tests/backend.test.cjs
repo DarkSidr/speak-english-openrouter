@@ -157,11 +157,11 @@ test('paid calls say what is missing instead of failing at the network', async t
   await backend.call('save-settings', { nativeLanguage: 'zh-CN', targetLanguage: 'en-US' });
   const { state } = await confirmedPassage(backend);
   const sentenceId = state.passages[0].sentences[0].id;
-  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /API 密钥/);
+  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /API key/);
   await backend.call('set-secret', { name: 'openRouterKey', value: KEY });
-  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /语音模型/);
+  await assert.rejects(backend.call('synthesize-sentence', { sentenceId }), /speech model/);
   await backend.call('save-settings', { ttsModel: TTS_MODEL, ttsVoice: 'alloy' });
-  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(1), sentenceId, kind: 'shadow', wavBase64 }), /转写模型/);
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(1), sentenceId, kind: 'shadow', wavBase64 }), /transcription model/);
   assert.equal(ttsRequests(backend).length + sttRequests(backend).length, 0);
 });
 
@@ -229,7 +229,7 @@ test('a version 2 store is upgraded: obsolete Azure and ElevenLabs settings are 
   assert.equal(state.settings.ttsVoice, '');
   assert.equal(state.settings.questionVoice, '');
   assert.equal(state.settings.sttModel, '');
-  assert.equal(state.settings.language, 'en');
+  assert.equal(state.settings.language, undefined, 'the old interface-language field is dropped');
   assert.equal(state.settings.retention, 0.9);
   assert.equal(state.passages.length, 1);
   assert.equal(state.version, undefined, 'the store version is not part of the client view');
@@ -252,7 +252,7 @@ test('translate uses the pair in the settings, names it in the result and reject
   assert.deepEqual([result.nativeLanguage, result.targetLanguage, result.versions.map(version => version.id)], ['zh-CN', 'en-US', ['sentences']]);
   assert.deepEqual(result.versions[0].sentences[0], { native: '这事挺难，但我做成了。', target: "I can't believe I pulled it off.", keyExpression: 'pulled it off' });
   assert.equal(backend.asked[0].context.systemPrompt, translationSystemPrompt('formal', 'zh-CN', 'en-US'));
-  await assert.rejects(backend.call('translate', { register: 'formal', chinese: CHINESE }), /请先写下/, 'the old input name is not read');
+  await assert.rejects(backend.call('translate', { register: 'formal', chinese: CHINESE }), /Write down/, 'the old input name is not read');
 });
 
 test('with the settings on another pair, the model is asked for that pair and the passage is saved under it', async t => {
@@ -275,7 +275,7 @@ test('the catalog, voices, key check and paid test actions work through the back
   const cached = await backend.call('get-speech-catalog', {});
   assert.equal(cached.cached, true);
   assert.deepEqual(await backend.call('get-tts-voices', { modelId: TTS_MODEL }), { voices: ['alloy', 'verse'], voiceUnknown: false });
-  await assert.rejects(backend.call('get-tts-voices', { modelId: 'not/in-catalog' }), /目录里没有/);
+  await assert.rejects(backend.call('get-tts-voices', { modelId: 'not/in-catalog' }), /not in the catalog/);
 
   const connection = await backend.call('test-connection', {});
   assert.equal(connection.key.label, 'test key');
@@ -301,8 +301,8 @@ test('secrets can be set, asked about and cleared, and bad names are refused', a
   const mode = fs.statSync(secretsFile).mode & 0o777;
   assert.equal(mode, 0o600, 'the key file is owner-only');
   assert.ok(!fs.readFileSync(secretsFile, 'utf8').includes('test-key-0123456789') === false);
-  await assert.rejects(backend.call('set-secret', { name: 'azureKey', value: 'x' }), /不认识的密钥名称/);
-  await assert.rejects(backend.call('set-secret', { name: 'openRouterKey', value: 'has space' }), /空格/);
+  await assert.rejects(backend.call('set-secret', { name: 'azureKey', value: 'x' }), /Unknown key name/);
+  await assert.rejects(backend.call('set-secret', { name: 'openRouterKey', value: 'has space' }), /spaces/);
   const cleared = await backend.call('clear-secret', { name: 'openRouterKey' });
   assert.deepEqual(cleared.secrets, { openRouterKey: false });
 });
@@ -313,7 +313,7 @@ test('a transcription with no speech is reported as no-speech and records no att
   await speechSetup(backend);
   const { state } = await confirmedPassage(backend);
   const sentenceId = state.passages[0].sentences[0].id;
-  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(2), sentenceId, kind: 'shadow', wavBase64 }), /没有听到/);
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(2), sentenceId, kind: 'shadow', wavBase64 }), /not heard/);
   assert.equal(storedState(backend).attempts.length, 0);
 });
 
@@ -356,7 +356,7 @@ test('an unusable hint reply is reported instead of stored', async t => {
     sentences: [{ native: '我开会要迟到了。', target: "I'm running late for the meeting.", keyExpression: 'running late' }],
   });
   const sentenceId = state.passages[0].sentences[0].id;
-  await assert.rejects(backend.call('pronunciation-hint', { sentenceId }), /预期的格式/);
+  await assert.rejects(backend.call('pronunciation-hint', { sentenceId }), /expected format/);
   assert.equal(storedState(backend).sentences[sentenceId].pronunciationHint, undefined);
 });
 
@@ -398,12 +398,73 @@ test('pronunciation feedback is refused without a model or a key, and a silent t
     sentences: [{ native: '我开会要迟到了。', target: "I'm running late for the meeting.", keyExpression: 'running late' }],
   });
   const sentenceId = state.passages[0].sentences[0].id;
-  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64 }), /发音分析模型/);
+  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64 }), /pronunciation-analysis model/);
 
   await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
   const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
-  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64: silent }), /录音里几乎没有声音（峰值 0%/);
+  await assert.rejects(backend.call('pronunciation-feedback', { sentenceId, wavBase64: silent }), /almost no sound in the recording \(peak 0%/);
   assert.equal(backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions').length, 0, 'a silent take costs nothing');
+});
+
+test('a read-aloud check compares the text with the transcript, keeps the AI feedback and shows it in the state', async t => {
+  const feedback = () => Response.json({
+    choices: [{ message: { content: JSON.stringify({ accuracy: 81, fluency: 70, completeness: 92, summary: 'Steady pace; watch the final sounds.', words: [{ word: 'about', heardAs: 'abou', issue: 'consonant', tip: 'Finish the t.' }] }) } }],
+    usage: { prompt_tokens: 10, completion_tokens: 5 },
+  });
+  const backend = harness(t, { transcription: () => Response.json({ text: "I'll tell him about it", usage: { seconds: 3 } }), feedback });
+  await speechSetup(backend);
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+
+  const result = await backend.call('score-read-check', { text: "  I'll  tell him about it.  ", language: 'en-US', wavBase64 });
+  assert.equal(result.record.text, "I'll tell him about it.");
+  assert.equal(result.record.language, 'en-US');
+  assert.equal(result.record.comparison.matchRate, 1);
+  assert.equal(result.record.comparison.sttModel, STT_MODEL);
+  assert.equal(result.record.feedback.accuracy, 81);
+  assert.equal(result.record.feedback.modelId, 'google/gemini-3.8-flash');
+  assert.equal(result.record.recording.seconds > 0, true);
+  assert.equal(result.state.readChecks.length, 1);
+  assert.equal(result.state.readChecks[0].text, "I'll tell him about it.");
+
+  const stored = storedState(backend).readChecks;
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].comparison.referenceText, undefined, 'the reference text is stored once');
+  assert.equal(stored[0].feedback.words[0].word, 'about');
+
+  assert.equal(sttRequests(backend).length, 1);
+  const chat = backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions');
+  assert.equal(chat.length, 1);
+  const body = JSON.parse(chat[0].init.body);
+  assert.equal(body.model, 'google/gemini-3.8-flash');
+  assert.match(body.messages[1].content[0].text, /I'll tell him about it\./);
+});
+
+test('a read-aloud check is refused without a model, a text or a voice, and a silent take costs nothing', async t => {
+  const backend = harness(t);
+  await speechSetup(backend);
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  await assert.rejects(backend.call('score-read-check', { text: '   ', language: 'en-US', wavBase64 }), /Paste or type/);
+  await assert.rejects(backend.call('score-read-check', { text: 'a'.repeat(3001), language: 'en-US', wavBase64 }), /too long/);
+
+  await backend.call('save-settings', { feedbackModel: '' });
+  await assert.rejects(backend.call('score-read-check', { text: 'Hello.', language: 'en-US', wavBase64 }), /pronunciation-analysis model/);
+
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
+  await assert.rejects(backend.call('score-read-check', { text: 'Hello.', language: 'en-US', wavBase64: silent }), /almost no sound in the recording \(peak 0%/);
+  assert.equal(backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/audio/transcriptions').length, 0, 'a silent take is not transcribed');
+  assert.equal(backend.requests.filter(request => new URL(request.url).pathname === '/api/v1/chat/completions').length, 0, 'a silent take is not analysed');
+});
+
+test('the read-aloud history can be cleared', async t => {
+  const backend = harness(t, { transcription: () => Response.json({ text: 'hello', usage: { seconds: 1 } }) });
+  await speechSetup(backend);
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  const first = await backend.call('score-read-check', { text: 'Hello.', language: 'en-US', wavBase64 });
+  assert.equal(first.state.readChecks.length, 1);
+  const state = await backend.call('clear-read-checks');
+  assert.deepEqual(state.readChecks, []);
+  assert.deepEqual(storedState(backend).readChecks, []);
 });
 
 test('free conversation transcribes the turn, asks the text model and returns a spoken reply with corrections', async t => {
@@ -440,7 +501,7 @@ test('free conversation transcribes the turn, asks the text model and returns a 
 test('a conversation turn without speech is reported and nothing else is billed', async t => {
   const backend = harness(t, { reply: JSON.stringify({ reply: 'Hello!', corrections: [], tip: '' }), transcription: () => Response.json({ text: '  ', usage: { seconds: 1 } }) });
   await speechSetup(backend);
-  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64 }), /没有听到/);
+  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64 }), /not heard/);
   assert.equal(backend.asked.length, 0);
   assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/speech').length, 0);
 });
@@ -449,7 +510,7 @@ test('a silent conversation recording is not sent at all', async t => {
   const backend = harness(t, { reply: JSON.stringify({ reply: 'Hello!', corrections: [], tip: '' }) });
   await speechSetup(backend);
   const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
-  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64: silent }), /录音里几乎没有声音（峰值 0%/);
+  await assert.rejects(backend.call('conversation-reply', { turns: [], wavBase64: silent }), /almost no sound in the recording \(peak 0%/);
   assert.equal(backend.requests.filter(item => new URL(item.url).pathname === '/api/v1/audio/transcriptions').length, 0);
 });
 
@@ -460,7 +521,7 @@ test('a silent take is reported before a billed transcription request', async t 
   const { state } = await confirmedPassage(backend);
   const sentenceId = state.passages[0].sentences[0].id;
   const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
-  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(3), sentenceId, kind: 'shadow', wavBase64: silent }), /几乎没有声音/);
+  await assert.rejects(backend.call('score-attempt', { attemptId: attemptId(3), sentenceId, kind: 'shadow', wavBase64: silent }), /almost no sound/);
   assert.equal(sttRequests(backend).length, 0, 'no paid request for a silent take');
   assert.equal(storedState(backend).attempts.length, 0);
 });

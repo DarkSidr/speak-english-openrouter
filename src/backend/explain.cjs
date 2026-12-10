@@ -58,7 +58,7 @@ async function requestExplanation({ inference, state, sentenceId, signal }) {
     options: { maxTokens: REPLY_MAX_TOKENS },
     signal,
   });
-  return parseExplanation(replyText(message, t('讲解')), sentence.target, { targetLanguage, keys: replyKeys(nativeLanguage, targetLanguage) });
+  return parseExplanation(replyText(message, t('The explanation')), sentence.target, { targetLanguage, keys: replyKeys(nativeLanguage, targetLanguage) });
 }
 
 /** Keeps the explanation with its sentence, and starts counting misses afresh. */
@@ -81,10 +81,10 @@ function recordSpeedGap(state, sentenceId, now) {
  */
 function adoptExplanation(state, sentenceId, choice, { newId }) {
   const sentence = requireSentence(state, sentenceId);
-  if (!ADOPTIONS.includes(choice)) throw new Error(t('只能采用替代说法或拆分方案。'));
-  if (!sentence.explanation) throw new Error(t('这一句还没有讲解。'));
+  if (!ADOPTIONS.includes(choice)) throw new Error(t('Only the simpler wording or the split can be adopted.'));
+  if (!sentence.explanation) throw new Error(t('This sentence has no explanation yet.'));
   const parts = choice === 'simpler' ? [{ native: sentence.native, target: sentence.explanation.simpler.target }] : sentence.explanation.split;
-  if (!parts) throw new Error(t('这一句的讲解里没有拆分方案。'));
+  if (!parts) throw new Error(t('The explanation of this sentence offers no split.'));
   const passage = requirePassage(state, sentence.passageId);
   const replacements = parts.map(part => ({
     id: newId(), passageId: passage.id, native: part.native, target: part.target, keyExpression: keyWithin(part.target, sentence.keyExpression),

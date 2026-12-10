@@ -40,9 +40,9 @@ test('a sentence written without spaces is marked letter by letter, with the pun
 
 test('the match line is a transcript word match with WER, never a pronunciation score', async () => {
   const { matchLine } = await load('word-marking.js');
-  assert.equal(matchLine(compare('I will tell him about it.', 'I will sell him about it')), '转写词匹配 83% · 差异率 WER 0.17（5/6 个词对上）');
-  assert.equal(matchLine(compare('Hello there.', 'hello there')), '转写词匹配 100% · 差异率 WER 0（2/2 个词对上）');
-  assert.equal(matchLine({ wer: null, wordCount: 0, counts: { same: 0 }, matchRate: null }), '没有可比的文本。');
+  assert.equal(matchLine(compare('I will tell him about it.', 'I will sell him about it')), 'Transcript word match 83% · WER 0.17 (5/6 words matched)');
+  assert.equal(matchLine(compare('Hello there.', 'hello there')), 'Transcript word match 100% · WER 0 (2/2 words matched)');
+  assert.equal(matchLine({ wer: null, wordCount: 0, counts: { same: 0 }, matchRate: null }), 'There is no text to compare.');
 });
 
 test('the frontend and the backend agree on the languages and how each is counted', async () => {
@@ -54,18 +54,10 @@ test('the frontend and the backend agree on the languages and how each is counte
   assert.deepEqual(frontend.DEFAULT_READING_SPEED, backend.DEFAULT_READING_SPEED);
 });
 
-test('languages are named in the interface language, with the region where one language has several', async () => {
+test('languages are named in English, with the region where one language has several', async () => {
   const { languageName, languageLabel, languageOptions, LANGUAGE_CODES } = await load('languages.js');
-  const { setLanguage } = await load('i18n.js');
-  assert.deepEqual([languageName('en-US'), languageLabel('en-US'), languageLabel('ja-JP'), languageLabel('zh-CN')], ['英语', '英语（美国）', '日语', '中文（普通话，简体）']);
+  assert.deepEqual([languageName('en-US'), languageLabel('en-US'), languageLabel('ja-JP'), languageLabel('zh-CN'), languageLabel('zh-HK')], ['English', 'English (United States)', 'Japanese', 'Chinese (Mandarin, Simplified)', 'Cantonese (Hong Kong, Traditional)']);
   assert.equal(new Set(languageOptions().map(option => option.label)).size, LANGUAGE_CODES.length, 'no two languages share a label');
-  setLanguage('en');
-  try {
-    assert.deepEqual([languageName('en-US'), languageLabel('en-US'), languageLabel('zh-HK')], ['English', 'English (United States)', 'Cantonese (Hong Kong, Traditional)']);
-    assert.equal(new Set(languageOptions().map(option => option.label)).size, LANGUAGE_CODES.length);
-  } finally {
-    setLanguage('zh');
-  }
 });
 
 test('the browser-side WAV encoder produces exactly what the scoring check accepts', async () => {

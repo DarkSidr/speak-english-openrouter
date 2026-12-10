@@ -109,8 +109,15 @@
 .se-root .se-field .se-label { display: block; margin-bottom: 4px; }
 .se-root .se-select,
 .se-root .se-input { max-width: 100%; min-width: 260px; }
-.se-root .se-select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border, #8885); background: transparent; color: inherit; }
+.se-root .se-select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border, #8885); background: var(--background, #1c1c1c); color: inherit; }
+/* The native dropdown on Linux paints with the select's background: a transparent one makes the list see-through. */
+.se-root .se-select option { background: var(--background, #1c1c1c); color: inherit; }
 .se-root .se-input { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border, #8885); background: transparent; color: inherit; }
+.se-root .se-check-text { display: block; width: 100%; margin-top: 8px; min-height: 120px; resize: vertical; font: inherit; line-height: 1.5; }
+.se-root .se-check-history { margin-top: 18px; }
+.se-root .se-check-entry { border: 1px solid var(--border, #8885); border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+.se-root .se-check-entry summary { display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.se-root .se-check-entry[open] summary { margin-bottom: 6px; }
 .se-root .se-key-test { margin-top: 8px; }
 .se-root .se-key-result:empty { display: none; }
 .se-root .se-test-result { margin-top: 8px; }

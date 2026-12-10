@@ -13,8 +13,8 @@ const contextClass = () => window.AudioContext ?? window.webkitAudioContext ?? n
 
 function microphoneError(error) {
   return new Error(error?.name === 'NotAllowedError'
-    ? t('没有麦克风权限，请在系统设置里允许本应用使用麦克风。')
-    : t('打不开麦克风：{reason}', { reason: error?.message ?? error }));
+    ? t('No microphone permission. Allow this app to use the microphone in System Settings.')
+    : t('Could not open the microphone: {reason}', { reason: error?.message ?? error }));
 }
 
 /** One utterance as 16 kHz mono WAV plus how long the voiced part was. */
@@ -123,7 +123,7 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
       // Only a listening microphone can be silent: during playback, processing
       // or a pause no frames are expected and the user must not see an error.
       if (closed || state !== 'listening' || framesSinceStart > 0) return;
-      const silent = new Error(t('麦克风没有声音。请点“继续免提”并允许麦克风。'));
+      const silent = new Error(t('The microphone is not sending audio yet. Click “Resume hands-free” and allow the microphone.'));
       silent.code = 'silent-microphone';
       report('error');
       onError?.(silent);
@@ -178,8 +178,8 @@ export function createHandsFree({ signal, settings, onUtterance, onState, onErro
 
   async function open() {
     if (stream) return;
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('这个环境不能使用麦克风。'));
-    if (!Context) throw new Error(t('这个环境不支持免提录音。'));
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('The microphone is not available here.'));
+    if (!Context) throw new Error(t('This environment does not support hands-free recording.'));
     let media;
     try {
       media = await navigator.mediaDevices.getUserMedia({

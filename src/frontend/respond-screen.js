@@ -29,8 +29,8 @@ export function respondScreen(app, root, signal) {
   let ticker = null;
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
-  const progress = el('span', 'se-muted', t('接话'));
+  app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
+  const progress = el('span', 'se-muted', t('Respond'));
   header.append(progress);
   const body = el('div', 'se-card');
   root.append(header, body);
@@ -49,12 +49,12 @@ export function respondScreen(app, root, signal) {
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { if (turn?.phase === 'answering') turn.prompt.textContent = t('正在录音… 说完再按一次空格。'); },
+    onStart: () => { if (turn?.phase === 'answering') turn.prompt.textContent = t('Recording… Press Space again when you have finished.'); },
     onTake: taken => { if (turn?.phase === 'answering') { turn.taken = taken; turn.speakMs = taken.speakMs; showAnswer(); } },
     onError: cause => {
       error.show(cause);
       // The microphone failed, not the learner: the turn gets its start time back.
-      if (turn?.phase === 'answering') { turn.responseMs = null; turn.askedAt = performance.now(); turn.prompt.textContent = t('按空格开始回答。'); }
+      if (turn?.phase === 'answering') { turn.responseMs = null; turn.askedAt = performance.now(); turn.prompt.textContent = t('Press Space to start answering.'); }
     },
   });
 
@@ -95,20 +95,20 @@ export function respondScreen(app, root, signal) {
       text.append(line);
     }
     const verdict = el('div', 'se-actions se-verdict');
-    body.replaceChildren(el('p', 'se-muted', t('问句')), el('p', 'se-target se-target-large', question.target), el('p', 'se-native', question.native), el('p', 'se-muted', t('你背过的回答')), text, listen, verdict);
+    body.replaceChildren(el('p', 'se-muted', t('Question')), el('p', 'se-target se-target-large', question.target), el('p', 'se-native', question.native), el('p', 'se-muted', t('The answer you memorized')), text, listen, verdict);
     const playQuestion = () => questions.play(current.key).catch(error.show);
-    app.ui.button(listen, t('▶ 问句'), playQuestion, scope);
-    app.keys.bind('reference', { run: playOrStop(questions, playQuestion), label: t('问句') }, scope);
-    if (current.taken) app.ui.button(listen, t('▶ 我的回答'), () => { reference.stop(); return ownTakes.play(current.taken.blob); }, scope, { key: 'mine' });
-    app.ui.button(listen, t('▶ 整段原声'), () => { ownTakes.stop(); return playSentences(reference, passage.sentences).catch(error.show); }, scope);
+    app.ui.button(listen, t('▶ Question'), playQuestion, scope);
+    app.keys.bind('reference', { run: playOrStop(questions, playQuestion), label: t('Question') }, scope);
+    if (current.taken) app.ui.button(listen, t('▶ My answer'), () => { reference.stop(); return ownTakes.play(current.taken.blob); }, scope, { key: 'mine' });
+    app.ui.button(listen, t('▶ Whole passage'), () => { ownTakes.stop(); return playSentences(reference, passage.sentences).catch(error.show); }, scope);
     if (current.timedOut) {
-      body.append(el('p', 'se-muted', t('没有在时限内开口，已记为没接上。')));
-      app.ui.button(verdict, t('下一个 →'), advance, scope, { variant: 'default', key: 'next' });
+      body.append(el('p', 'se-muted', t('You did not start in time, so it is recorded as missed.')));
+      app.ui.button(verdict, t('Next →'), advance, scope, { variant: 'default', key: 'next' });
       return;
     }
-    app.ui.button(verdict, t('没接上'), () => giveVerdict(current, false), scope, { key: 'no' });
-    app.ui.button(verdict, t('接上了'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
-    body.append(el('p', 'se-muted', t('用背过的话把意思说出来了，就算接上了。不要求一字不差，也不要求说完整段。')));
+    app.ui.button(verdict, t('Missed it'), () => giveVerdict(current, false), scope, { key: 'no' });
+    app.ui.button(verdict, t('Answered'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
+    body.append(el('p', 'se-muted', t('It counts as answered when you got the meaning across with what you memorized. It need not be word for word, nor the whole passage.')));
   }
 
   async function timeOut(current, limit) {
@@ -117,7 +117,7 @@ export function respondScreen(app, root, signal) {
     current.phase = 'timed-out';
     current.responseMs = limit;
     current.timedOut = true;
-    current.prompt.textContent = t('时间到。');
+    current.prompt.textContent = t('Time\'s up.');
     app.keys.refresh();
     await record(current, false, true);
     if (!signal.aborted && turn === current) showAnswer();
@@ -127,16 +127,16 @@ export function respondScreen(app, root, signal) {
   function awaitAnswer(current) {
     const scope = newStep();
     const limit = answerStartLimitMs(app.state.settings);
-    const countdown = el('span', 'se-countdown', t('剩余 {seconds} 秒', { seconds: secondsLeft(limit, 0) }));
-    current.prompt = el('p', 'se-status', t('按空格开始回答。'));
+    const countdown = el('span', 'se-countdown', t('{seconds} s left', { seconds: secondsLeft(limit, 0) }));
+    current.prompt = el('p', 'se-status', t('Press Space to start answering.'));
     current.phase = 'answering';
     current.askedAt = performance.now();
-    body.replaceChildren(el('p', 'se-muted', t('场景：{register}', { register: t(REGISTER_LABELS[current.passage.register]) })), el('p', 'se-cue', t('问完了，该你了。')), countdown, current.prompt);
+    body.replaceChildren(el('p', 'se-muted', t('Setting: {register}', { register: t(REGISTER_LABELS[current.passage.register]) })), el('p', 'se-cue', t('Your turn.')), countdown, current.prompt);
     ticker = setInterval(() => {
       if (scope.aborted || turn !== current || current.responseMs !== null) return;
       const elapsed = performance.now() - current.askedAt;
       if (elapsed >= limit) void timeOut(current, limit);
-      else countdown.textContent = t('剩余 {seconds} 秒', { seconds: secondsLeft(limit, elapsed) });
+      else countdown.textContent = t('{seconds} s left', { seconds: secondsLeft(limit, elapsed) });
     }, TICK_MS);
   }
 
@@ -149,8 +149,8 @@ export function respondScreen(app, root, signal) {
     const current = { ...queue[position], attemptId: crypto.randomUUID(), phase: 'asking', askedAt: null, responseMs: null, speakMs: null, taken: null, timedOut: false, prompt: null };
     current.key = `${current.passage.id}/${current.question.id}`;
     turn = current;
-    progress.textContent = t('接话 · 第 {position}/{total} 个', { position: position + 1, total: queue.length });
-    body.replaceChildren(el('p', 'se-cue', t('正在问你…')), el('p', 'se-muted', t('只问一遍，没有文字。')));
+    progress.textContent = t('Respond · question {position}/{total}', { position: position + 1, total: queue.length });
+    body.replaceChildren(el('p', 'se-cue', t('Asking you…')), el('p', 'se-muted', t('Asked once, with no text.')));
     let asked = false;
     try {
       asked = await questions.play(current.key);
@@ -160,18 +160,18 @@ export function respondScreen(app, root, signal) {
     if (scope.aborted || turn !== current) return;
     if (asked) { awaitAnswer(current); return; }
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', '', t('这个问句没有放出来。')), actions);
-    app.ui.button(actions, t('跳过'), advance, scope, { key: 'next' });
+    body.replaceChildren(el('p', '', t('This question could not be played.')), actions);
+    app.ui.button(actions, t('Skip'), advance, scope, { key: 'next' });
   }
 
   function showSummary() {
     const scope = newStep();
     turn = null;
-    progress.textContent = t('接话');
+    progress.textContent = t('Respond');
     const actions = el('div', 'se-actions');
-    body.replaceChildren(el('p', '', t('这一轮问了 {total} 个：接上 {answered} 个，没接上 {missed} 个。', { total: tally.answered + tally.missed, answered: tally.answered, missed: tally.missed })), actions);
-    app.ui.button(actions, t('再来一轮'), showIntro, scope);
-    app.ui.button(actions, t('回到首页'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
+    body.replaceChildren(el('p', '', t('{total} questions this round: {answered} answered, {missed} missed.', { total: tally.answered + tally.missed, answered: tally.answered, missed: tally.missed })), actions);
+    app.ui.button(actions, t('Another round'), showIntro, scope);
+    app.ui.button(actions, t('Back to home'), () => app.go({ name: 'home' }), scope, { variant: 'default', key: 'next' });
   }
 
   function showIntro() {
@@ -180,16 +180,16 @@ export function respondScreen(app, root, signal) {
     const passages = respondablePassages(app.state);
     const actions = el('div', 'se-actions');
     if (passages.length === 0) {
-      body.replaceChildren(el('p', '', t('还没有可以接话的段落。')), el('p', 'se-muted', t('需要一段话的句子全部进入复习，并且在段落页生成过问句。')), actions);
-      app.ui.button(actions, t('回到首页'), () => app.go({ name: 'home' }), scope, { variant: 'default' });
+      body.replaceChildren(el('p', '', t('No passage is ready for Respond yet.')), el('p', 'se-muted', t('A passage needs all its sentences in review, and questions generated on its page.')), actions);
+      app.ui.button(actions, t('Back to home'), () => app.go({ name: 'home' }), scope, { variant: 'default' });
       return;
     }
     body.replaceChildren(
-      el('p', '', t('从 {available} 段背过的话里随机抽 {count} 段，每段问一个问句。', { available: passages.length, count: Math.min(ROUND_SIZE, passages.length) })),
-      el('p', 'se-muted', t('问句只播一遍，没有文字。问完后 {seconds} 秒内按空格开始回答，说完再按一次空格；来不及开口就记为没接上。', { seconds: answerStartLimitMs(app.state.settings) / 1000 })),
+      el('p', '', t('{count} passages picked at random from {available} you have memorized, one question each.', { available: passages.length, count: Math.min(ROUND_SIZE, passages.length) })),
+      el('p', 'se-muted', t('The question is played once, with no text. Press Space within {seconds} seconds to start answering, and again when you have finished; not starting in time counts as missed.', { seconds: answerStartLimitMs(app.state.settings) / 1000 })),
       actions,
     );
-    app.ui.button(actions, t('开始'), () => {
+    app.ui.button(actions, t('Start'), () => {
       queue = sample(passages, ROUND_SIZE).map(passage => ({ passage, question: sample(passage.questions.filter(question => question.audio), 1)[0] }));
       position = 0;
       Object.assign(tally, { answered: 0, missed: 0 });
@@ -203,6 +203,6 @@ export function respondScreen(app, root, signal) {
     turn.responseMs = performance.now() - turn.askedAt;
     void recorder.start(answerSpeakLimitMs(turn.passage, app.state.settings));
   }
-  app.keys.bind('record', { run: speak, label: t('录音'), enabled: () => turn?.phase === 'answering' }, signal);
+  app.keys.bind('record', { run: speak, label: t('Record'), enabled: () => turn?.phase === 'answering' }, signal);
   showIntro();
 }

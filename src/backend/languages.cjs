@@ -67,7 +67,7 @@ const isLanguage = code => typeof code === 'string' && Object.hasOwn(LANGUAGES, 
 
 /** The language with this code, or an Error with a message for the user. */
 function requireLanguage(code) {
-  if (!isLanguage(code)) throw new Error(t('不支持这种语言。'));
+  if (!isLanguage(code)) throw new Error(t('This language is not supported.'));
   return LANGUAGES[code];
 }
 
@@ -75,7 +75,7 @@ function requireLanguage(code) {
 function requirePair(nativeLanguage, targetLanguage) {
   requireLanguage(nativeLanguage);
   requireLanguage(targetLanguage);
-  if (nativeLanguage === targetLanguage) throw new Error(t('母语和学习语言不能相同。'));
+  if (nativeLanguage === targetLanguage) throw new Error(t('Your language and the language you practise must be different.'));
   return { nativeLanguage, targetLanguage };
 }
 

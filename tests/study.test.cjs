@@ -39,7 +39,7 @@ const found = { passageId: 'p1', sentenceId: 's1', retold: true, notSaid: ['call
 
 test('a diagnostic is recorded sentence by sentence, and starting again discards the earlier one', () => {
   const state = stateWithPassage();
-  assert.throws(() => recordDiagnosis(state, found), /还没有开始摸底/);
+  assert.throws(() => recordDiagnosis(state, found), /diagnostic has not been started/);
   startDiagnosis(state, { passageId: 'p1', now: NOW });
   recordDiagnosis(state, { ...found, notSaid: [' call ', 'day', 'day'] });
   assert.deepEqual(state.passages.p1.diagnosis.sentences.s1, { retold: true, notSaid: ['call', 'day'], unclear: [], unknown: ['call it a day'] });
@@ -51,20 +51,20 @@ test('a diagnostic result that is malformed or about another passage is refused'
   const state = stateWithPassage();
   startDiagnosis(state, { passageId: 'p1', now: NOW });
   addSecondPassage(state);
-  assert.throws(() => recordDiagnosis(state, { ...found, sentenceId: 't1' }), /找不到这一句/, 'a sentence of another passage');
-  assert.throws(() => recordDiagnosis(state, { ...found, sentenceId: 'elsewhere' }), /找不到这一句/);
-  assert.throws(() => recordDiagnosis(state, { ...found, unknown: Array.from({ length: 201 }, (_, index) => `w${index}`) }), /格式不对/, 'too many words');
-  assert.throws(() => recordDiagnosis(state, { ...found, unknown: ['x'.repeat(401)] }), /格式不对/, 'a word that is too long');
+  assert.throws(() => recordDiagnosis(state, { ...found, sentenceId: 't1' }), /sentence was not found/, 'a sentence of another passage');
+  assert.throws(() => recordDiagnosis(state, { ...found, sentenceId: 'elsewhere' }), /sentence was not found/);
+  assert.throws(() => recordDiagnosis(state, { ...found, unknown: Array.from({ length: 201 }, (_, index) => `w${index}`) }), /not in the right format/, 'too many words');
+  assert.throws(() => recordDiagnosis(state, { ...found, unknown: ['x'.repeat(401)] }), /not in the right format/, 'a word that is too long');
   const roomy = stateWithPassage();
   startDiagnosis(roomy, { passageId: 'p1', now: NOW });
   assert.doesNotThrow(() => recordDiagnosis(roomy, { ...found, unknown: ['x'.repeat(400)] }), 'a phrase as long as a sentence');
-  assert.throws(() => recordDiagnosis(state, { ...found, retold: false }), /格式不对/, 'scored words without a repetition');
-  assert.throws(() => recordDiagnosis(state, { ...found, retold: 'yes' }), /格式不对/);
-  assert.throws(() => recordDiagnosis(state, { ...found, notSaid: 'call' }), /格式不对/);
-  assert.throws(() => recordDiagnosis(state, { ...found, unknown: [''] }), /格式不对/);
-  assert.throws(() => recordDiagnosis(state, { ...found, unknown: [7] }), /格式不对/);
-  assert.throws(() => recordDiagnosis(state, { ...found, retold: false }), /格式不对/, 'a sentence that was not repeated has no scored words');
-  assert.throws(() => startDiagnosis(state, { passageId: 'nowhere', now: NOW }), /找不到这一段/);
+  assert.throws(() => recordDiagnosis(state, { ...found, retold: false }), /not in the right format/, 'scored words without a repetition');
+  assert.throws(() => recordDiagnosis(state, { ...found, retold: 'yes' }), /not in the right format/);
+  assert.throws(() => recordDiagnosis(state, { ...found, notSaid: 'call' }), /not in the right format/);
+  assert.throws(() => recordDiagnosis(state, { ...found, unknown: [''] }), /not in the right format/);
+  assert.throws(() => recordDiagnosis(state, { ...found, unknown: [7] }), /not in the right format/);
+  assert.throws(() => recordDiagnosis(state, { ...found, retold: false }), /not in the right format/, 'a sentence that was not repeated has no scored words');
+  assert.throws(() => startDiagnosis(state, { passageId: 'nowhere', now: NOW }), /passage was not found/);
   assert.deepEqual(state.passages.p1.diagnosis.sentences, {});
 });
 
@@ -76,7 +76,7 @@ test('a passage remembers its lesson, and the lesson finds its passage', () => {
   recordLesson(state, { passageId: 'p1', chatId: 'chat_2', now: NOW + 1 });
   assert.equal(passageForChat(state, 'chat_1'), null, 'a later lesson replaces the earlier one');
   assert.deepEqual(state.passages.p1.lesson, { chatId: 'chat_2', startedAt: NOW + 1 });
-  for (const chatId of ['', 'has space', '../etc', 7, 'x'.repeat(81)]) assert.throws(() => recordLesson(state, { passageId: 'p1', chatId, now: NOW }), /编号无效/);
+  for (const chatId of ['', 'has space', '../etc', 7, 'x'.repeat(81)]) assert.throws(() => recordLesson(state, { passageId: 'p1', chatId, now: NOW }), /id is not valid/);
 });
 
 test('a session belongs to one passage, and a session without an id to none', () => {
@@ -110,7 +110,7 @@ test('reading aloud and speed listening are counted separately', () => {
   recordConsolidation(state, { passageId: 'p1', kind: 'read', now: NOW + 1 });
   recordConsolidation(state, { passageId: 'p1', kind: 'speed', now: NOW + 2 });
   assert.deepEqual(state.passages.p1.consolidation, { readAloud: 2, speedRuns: 1, at: NOW + 2 });
-  assert.throws(() => recordConsolidation(state, { passageId: 'p1', kind: 'toString', now: NOW }), /不认识的练习类型/);
+  assert.throws(() => recordConsolidation(state, { passageId: 'p1', kind: 'toString', now: NOW }), /Unknown kind of practice/);
 });
 
 test('the lesson text gives the passage, what the diagnostic found, and the guide for probing and for teaching', () => {
@@ -232,7 +232,7 @@ test('on a host that cannot extend its agents a lesson cannot be started', async
   const backend = harness(t);
   const { passageId, state } = await backend.call('create-passage', CONFIRMED);
   assert.equal(state.lessonAvailable, false);
-  await assert.rejects(backend.call('start-lesson', { passageId, chatId: 'chat_abc' }), /不能把段落交给老师/);
+  await assert.rejects(backend.call('start-lesson', { passageId, chatId: 'chat_abc' }), /cannot hand a passage/);
 });
 
 test('a transcribed repetition gives the words the transcript did not contain and the words it heard as other words', async () => {
@@ -302,8 +302,8 @@ test('a speed run goes up the speeds and back down, each speed once or three tim
 
 test('the result of one sentence reads as one line', async () => {
   const { findingText } = await load('gaps-screen.js');
-  assert.equal(findingText(undefined), '没测');
-  assert.equal(findingText({ retold: true, notSaid: [], unclear: [], unknown: [] }), '没有缺口');
-  assert.equal(findingText({ retold: true, notSaid: ['call', 'day'], unclear: ['figure'], unknown: ['call it a day'] }), '转写里没有：call, day · 听成了别的词：figure · 不认识：call it a day');
-  assert.equal(findingText({ retold: false, notSaid: [], unclear: [], unknown: [] }), '没能复述');
+  assert.equal(findingText(undefined), 'Not tested');
+  assert.equal(findingText({ retold: true, notSaid: [], unclear: [], unknown: [] }), 'No gaps');
+  assert.equal(findingText({ retold: true, notSaid: ['call', 'day'], unclear: ['figure'], unknown: ['call it a day'] }), 'Not in the transcript: call, day · Heard as other words: figure · Not understood: call it a day');
+  assert.equal(findingText({ retold: false, notSaid: [], unclear: [], unknown: [] }), "Couldn't repeat it");
 });
