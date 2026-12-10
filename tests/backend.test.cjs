@@ -439,6 +439,16 @@ test('a read-aloud check compares the text with the transcript, keeps the AI fee
   assert.match(body.messages[1].content[0].text, /I'll tell him about it\./);
 });
 
+test('a read-aloud check accepts a fragment longer than the 30-second take limit', async t => {
+  const backend = harness(t, { transcription: () => Response.json({ text: 'Hello.', usage: { seconds: 35 } }) });
+  await speechSetup(backend);
+  await backend.call('save-settings', { feedbackModel: 'google/gemini-3.8-flash' });
+  const long = Buffer.from(makeWav({ seconds: 35, amplitude: 0.2 })).toString('base64');
+  const result = await backend.call('score-read-check', { text: 'Hello.', language: 'en-US', wavBase64: long });
+  assert.equal(result.record.recording.seconds, 35);
+  assert.equal(result.record.comparison.matchRate, 1);
+});
+
 test('a read-aloud check is refused without a model, a text or a voice, and a silent take costs nothing', async t => {
   const backend = harness(t);
   await speechSetup(backend);
