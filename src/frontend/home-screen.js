@@ -85,10 +85,13 @@ function renderExercises(app, parent, signal) {
 function renderReadCheck(app, parent, signal) {
   parent.replaceChildren();
   const { settings, secrets } = app.state;
-  const ready = Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '';
+  const localOnly = settings.localAssessment && settings.readCheckSource === 'local';
+  const ready = localOnly || (Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '');
   const box = el('div', 'se-notice se-review');
   box.append(el('p', 'se-label', t('Read-aloud check')));
-  box.append(el('p', 'se-muted', t('Read a fragment aloud: the transcript marks the words you were heard saying differently, and an AI coach lists what to improve. Every check is saved, so you can take the weak spots to the AI teacher later.')));
+  box.append(el('p', 'se-muted', localOnly
+    ? t('Read a fragment aloud: OpenPronounce on this computer scores it and shows the words and sounds it heard differently. Every check is saved, so you can take the weak spots to the AI teacher later.')
+    : t('Read a fragment aloud: the transcript marks the words you were heard saying differently, and an AI coach lists what to improve. Every check is saved, so you can take the weak spots to the AI teacher later.')));
   const actions = el('div', 'se-actions');
   box.append(actions);
   app.ui.button(actions, t('Start a read-aloud check'), () => app.go({ name: 'readcheck' }), signal, { variant: 'default', disabled: !ready });

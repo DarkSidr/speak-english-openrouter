@@ -18,6 +18,16 @@ const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 
 
 /** The one-line summary of a saved check: how much of the transcript matched, and the model's estimates. */
 function summaryLine(record, { long = false } = {}) {
+  if (record.local) {
+    const score = typeof record.local.score === 'number' ? Math.round(record.local.score * 10) / 10 : '—';
+    return long
+      ? t('Local OpenPronounce · overall {score}% · accuracy {accuracy}% · fluency {fluency}%', {
+        score,
+        accuracy: typeof record.local.scores?.accuracy === 'number' ? Math.round(record.local.scores.accuracy) : '—',
+        fluency: typeof record.local.scores?.fluency === 'number' ? Math.round(record.local.scores.fluency) : '—',
+      })
+      : t('Local score {score}%', { score });
+  }
   const parts = [];
   if (typeof record.comparison?.matchRate === 'number') {
     parts.push(t('Transcript word match {percent}%', { percent: Math.round(record.comparison.matchRate * 100) }));
@@ -34,6 +44,16 @@ function summaryLine(record, { long = false } = {}) {
 function renderCheck(parent, record) {
   const box = el('div', 'se-feedback-box');
   box.append(el('p', 'se-label', t('Check result · {date}', { date: passageDate(record.createdAt) })));
+  if (record.local) {
+    const local = el('div');
+    renderLocalAssessment(local, record.local);
+    box.append(local);
+    if (record.recording) {
+      box.append(el('p', 'se-muted', t('Recording {seconds} s · peak level {peak}%', { seconds: record.recording.seconds, peak: record.recording.peakPercent })));
+    }
+    parent.replaceChildren(box);
+    return;
+  }
   if (record.feedback) {
     const scores = el('div', 'se-scores');
     scores.append(
@@ -71,6 +91,14 @@ function teacherPrompt(records) {
   for (const record of records.slice(0, TEACHER_RECORDS)) {
     lines.push(`— ${passageDate(record.createdAt)} · ${summaryLine(record, { long: true })}`);
     lines.push(record.text.length > 400 ? `${record.text.slice(0, 400)}…` : record.text);
+    if (record.local) {
+      const heard = (record.local.errors ?? []).map(item => (item.missing
+        ? t('{word}: not said', { word: item.word })
+        : t('{word}: expected /{expected}/, heard /{heard}/', { word: item.word, expected: item.expected || '—', heard: item.heard || '—' })));
+      if (heard.length > 0) lines.push(t('Weak spots: {words}', { words: heard.join('; ') }));
+      lines.push('');
+      continue;
+    }
     if (record.feedback?.summary) lines.push(record.feedback.summary);
     const words = (record.feedback?.words ?? []).map(item => [item.word, item.heardAs ? `→ ${item.heardAs}` : '', item.tip].filter(Boolean).join(' '));
     if (words.length > 0) lines.push(t('Weak spots: {words}', { words: words.join('; ') }));
@@ -86,7 +114,8 @@ function teacherPrompt(records) {
  */
 export function readCheckScreen(app, root, signal) {
   const { settings, secrets } = app.state;
-  const ready = Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '';
+  const localOnly = settings.localAssessment && settings.readCheckSource === 'local';
+  const ready = localOnly || (Boolean(secrets.openRouterKey) && settings.sttModel !== '' && settings.feedbackModel !== '');
   const ownTakes = createBlobPlayer(signal);
   const examplePlayer = createAnswerPlayer(signal);
   let take = null;
@@ -102,7 +131,9 @@ export function readCheckScreen(app, root, signal) {
   const header = el('div', 'se-header');
   app.ui.button(header, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
   header.append(el('span', 'se-muted', t('Read-aloud check · CEFR {level}', { level: settings.cefrLevel })));
-  const intro = el('p', 'se-muted', t('Read a fragment aloud: the transcript marks the words you were heard saying differently, and an AI coach lists what to improve. Every check is saved, so you can take the weak spots to the AI teacher later.'));
+  const intro = el('p', 'se-muted', localOnly
+    ? t('Read a fragment aloud: OpenPronounce on this computer scores it and shows the words and sounds it heard differently. Every check is saved, so you can take the weak spots to the AI teacher later.')
+    : t('Read a fragment aloud: the transcript marks the words you were heard saying differently, and an AI coach lists what to improve. Every check is saved, so you can take the weak spots to the AI teacher later.'));
   const card = el('div', 'se-card');
   const source = el('div', 'se-field');
   const sourceSelect = el('select', 'se-select');
@@ -225,14 +256,16 @@ export function readCheckScreen(app, root, signal) {
     try {
       const { wav } = await blobToWav(taken.blob);
       if (signal.aborted) return;
-      status.textContent = t('Transcribing and analysing… every part of this costs credit.');
       lastWavBase64 = toBase64(wav);
-      const { record, state } = await app.call('score-read-check', { text: value, language: language(), wavBase64: lastWavBase64 });
+      status.textContent = localOnly ? t('Scoring with OpenPronounce…') : t('Transcribing and analysing… every part of this costs credit.');
+      const { record, state } = localOnly
+        ? await app.call('local-read-check', { text: value, language: language(), wavBase64: lastWavBase64 })
+        : await app.call('score-read-check', { text: value, language: language(), wavBase64: lastWavBase64 });
       if (signal.aborted) return;
       app.setState(state);
       status.textContent = '';
       renderCheck(result, record);
-      renderLocalAction(record);
+      if (!localOnly) renderLocalAction(record);
       renderHistory();
     } catch (cause) {
       if (signal.aborted) return;
@@ -297,7 +330,7 @@ export function readCheckScreen(app, root, signal) {
     localScope.abort();
     localScope = lifetime(signal);
     localResult.replaceChildren();
-    if (!app.state.settings.localAssessment || lastWavBase64 === null) return;
+    if (!app.state.settings.localAssessment || app.state.settings.readCheckSource !== 'both' || lastWavBase64 === null) return;
     app.ui.button(localResult, t('Assess locally (free)'), async () => {
       localResult.replaceChildren(el('p', 'se-muted', t('Assessing with OpenPronounce…')));
       try {
