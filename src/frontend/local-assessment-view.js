@@ -5,9 +5,13 @@ const shown = value => (typeof value === 'number' && Number.isFinite(value) ? `$
 
 /** The phone substitutions that repeat across the flagged words, most frequent first. */
 export function localSummaryLine(assessment) {
+  const score = typeof assessment.score === 'number' ? `${Math.round(assessment.score * 10) / 10}%` : '—';
+  if (assessment.mode === 'free') {
+    const unclear = Array.isArray(assessment.unclearWords) ? assessment.unclearWords.length : 0;
+    return unclear > 0 ? t('Local {score} · {count} unclear words', { score, count: unclear }) : t('Local {score}', { score });
+  }
   const errors = Array.isArray(assessment.errors) ? assessment.errors : [];
   const words = Array.isArray(assessment.words) ? assessment.words : [];
-  const score = typeof assessment.score === 'number' ? `${Math.round(assessment.score * 10) / 10}%` : '—';
   const flagged = typeof assessment.flagged === 'number' ? assessment.flagged : errors.length;
   return words.length > 0
     ? t('Local {score} · {flagged}/{total} words need work', { score, flagged, total: words.length })
@@ -19,10 +23,13 @@ export function aggregateLocal(assessments) {
   const totals = {};
   const counts = {};
   const errors = [];
+  const unclear = [];
   let score = 0;
   let scored = 0;
   let reliable = true;
+  let free = false;
   for (const assessment of assessments) {
+    if (assessment.mode === 'free') free = true;
     if (typeof assessment.score === 'number') { score += assessment.score; scored += 1; }
     for (const [key, value] of Object.entries(assessment.scores ?? {})) {
       if (typeof value !== 'number') continue;
@@ -30,12 +37,13 @@ export function aggregateLocal(assessments) {
       counts[key] = (counts[key] ?? 0) + 1;
     }
     if (Array.isArray(assessment.errors)) errors.push(...assessment.errors);
+    if (Array.isArray(assessment.unclearWords)) unclear.push(...assessment.unclearWords);
     if (assessment.reliable === false) reliable = false;
   }
   const scores = {};
   for (const [key, total] of Object.entries(totals)) scores[key] = total / counts[key];
   return {
-    mode: 'read',
+    mode: free ? 'free' : 'read',
     score: scored > 0 ? score / scored : null,
     scores,
     reliable,
@@ -44,6 +52,7 @@ export function aggregateLocal(assessments) {
     flagged: errors.length,
     words: [],
     errors,
+    unclearWords: [...new Set(unclear)],
   };
 }
 

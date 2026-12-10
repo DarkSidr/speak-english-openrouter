@@ -225,8 +225,9 @@ export function conversationScreen(app, root, signal) {
     turn.localPending = true;
     render();
     try {
-      const { assessment } = await app.call('local-pronunciation-assessment', {
-        text: turn.text,
+      // A conversation has no reference sentence: the transcript is only what the
+      // ASR heard, not what the learner meant. Score it as free speech.
+      const { assessment } = await app.call('local-free-assessment', {
         language: app.state.settings.targetLanguage,
         wavBase64: turn.wavBase64,
       });
