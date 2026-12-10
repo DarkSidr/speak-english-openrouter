@@ -323,8 +323,9 @@ invents them. Instead:
   not shown as pronunciation feedback for new attempts.
 
 Comparison rules: Unicode NFKC, lower case, apostrophes removed (`I'll` = `ill`),
-punctuation and symbols ignored, whitespace collapsed. Numbers and abbreviations
-are literal (`3` ≠ `three`; `Mr.` = `mr`). Languages written without spaces
+punctuation and symbols ignored, whitespace collapsed. Numbers are compared by value
+(`7` = `seven`, `21` = `twenty-one`, English number words); abbreviations are
+literal (`Mr.` = `mr`). Languages written without spaces
 (Chinese, Cantonese, Japanese, Thai, …) are compared letter by letter instead of
 with English word tokenisation. A hyphenated compound such as `well-known` is one
 word; if the transcript writes it as two words, it shows as a difference. These

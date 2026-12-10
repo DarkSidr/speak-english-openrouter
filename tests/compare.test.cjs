@@ -58,12 +58,19 @@ test('hyphens inside a word and diacritics are compared literally, as documented
   assert.equal(result.counts.replaced, 3);
 });
 
-test('numbers are compared literally', () => {
+test('a spoken number and its digit are the same word', () => {
   const result = compare('I have 3 cats.', 'I have three cats.');
-  assert.equal(result.counts.replaced, 1);
-  assert.equal(result.words.find(word => word.status === 'replaced').heard, 'three');
+  assert.equal(result.counts.replaced, 0);
+  assert.equal(result.counts.same, 4);
+  assert.equal(result.wer, 0);
+  const other = compare('I have 3 cats.', 'I have nine cats.');
+  assert.equal(other.counts.replaced, 1);
+  assert.equal(other.words.find(word => word.status === 'replaced').heard, 'nine');
   const digits = compare('I have 3 cats.', 'i have 3 cats');
   assert.equal(digits.wer, 0);
+  const compound = compare('I have twenty-one cats.', 'I have 21 cats.');
+  assert.equal(compound.wer, 0);
+  assert.equal(compare('I have seven cats.', 'I have 7 cats.').wer, 0);
 });
 
 test('a sentence written without spaces is compared one letter at a time', () => {

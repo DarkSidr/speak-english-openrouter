@@ -19,13 +19,39 @@ const LETTER_OR_NUMBER = /[\p{L}\p{N}]/u;
 // Below this, the transcriber's own confidence is low enough to mark the word as a hint.
 const LOW_CONFIDENCE = 0.6;
 
+// Transcription services often write a spoken number as a digit ("at seven" -> "at 7").
+// Treat the two forms as the same word; the displayed text stays as written.
+const NUMBER_WORDS = new Map([
+  ['zero', 0], ['one', 1], ['two', 2], ['three', 3], ['four', 4], ['five', 5],
+  ['six', 6], ['seven', 7], ['eight', 8], ['nine', 9], ['ten', 10],
+  ['eleven', 11], ['twelve', 12], ['thirteen', 13], ['fourteen', 14], ['fifteen', 15],
+  ['sixteen', 16], ['seventeen', 17], ['eighteen', 18], ['nineteen', 19],
+  ['twenty', 20], ['thirty', 30], ['forty', 40], ['fifty', 50],
+  ['sixty', 60], ['seventy', 70], ['eighty', 80], ['ninety', 90],
+  ['hundred', 100], ['thousand', 1000],
+]);
+const TENS = '(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
+const UNITS = '(one|two|three|four|five|six|seven|eight|nine)';
+const TENS_AND_UNITS = new RegExp(`^${TENS}${UNITS}$`);
+
+/** The numeric value of a normalised token, or null when it is not a number. */
+function numberValue(norm) {
+  if (/^\d{1,15}$/.test(norm)) return Number(norm);
+  if (NUMBER_WORDS.has(norm)) return NUMBER_WORDS.get(norm);
+  const compound = TENS_AND_UNITS.exec(norm);
+  if (compound) return NUMBER_WORDS.get(compound[1]) + NUMBER_WORDS.get(compound[2]);
+  return null;
+}
+
 /** The form of one word or character used for alignment: NFKC, lower-case, no punctuation. */
 function normalizePiece(piece) {
-  return piece
+  const norm = piece
     .normalize('NFKC')
     .toLowerCase()
     .replace(APOSTROPHES, '')
     .replace(NOT_WORD, '');
+  const number = numberValue(norm);
+  return number === null ? norm : `#${number}`;
 }
 
 /**

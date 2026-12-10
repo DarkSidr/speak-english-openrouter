@@ -546,3 +546,20 @@ that shadowing and recall score. The read-aloud check allows two minutes, so a
 - Tests: a 45 s WAV is refused by default and accepted with `maxSeconds: 120`,
   and a 35 s read-aloud check records its comparison. `npm test` is 267 on
   Node 26.
+
+## Unreleased: a spoken number and its digit compare as one word
+
+A read-aloud check showed `at seven` in the reference and `at 7` in the
+transcript: the STT service had applied inverse text normalisation, and the
+literal comparison counted it as a replaced word (71/72). Nothing was wrong with
+the pronunciation.
+
+- `normalizePiece` now maps English number words and digits to one canonical
+  form (`#7`), so `seven` = `7` and `twenty-one` = `21` compare as the same word.
+  The displayed word keeps the reference spelling.
+- The canonical form is only used for alignment; word count, WER and match rate
+  are unaffected for numbers that really differ (`seven` vs `nine` is still a
+  replacement).
+- English number words only; other languages keep the literal comparison.
+- Tests cover digit/word equality, compounds and a genuine mismatch. `npm test`
+  is 267 on Node 26.
