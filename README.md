@@ -302,9 +302,17 @@ screen's memory, so the button replays it until the text changes. A better TTS
 model or voice in the settings gives a better example; nothing about the
 comparison or the analysis changes.
 
-The check needs the OpenRouter key, a transcription model and a
+By default the check needs the OpenRouter key, a transcription model and a
 pronunciation-analysis model; the home card stays disabled and says which one is
-missing. Every check is two paid calls: transcription and analysis.
+missing. Every AI check is two paid calls: transcription and analysis.
+
+**Local-only check.** In the settings, *Read-aloud check assessment* can be set
+to *Local OpenPronounce only*. Then a check needs no OpenRouter key, spends no
+credit and sends the recording nowhere: OpenPronounce on this computer returns
+the overall/accuracy/fluency/prosody scores and the words and phones it heard
+differently. The result is stored in the same history, and *Take the weak spots
+to the teacher* uses those word/phone errors instead of an AI summary. The other
+options are *OpenRouter AI only* and *OpenRouter AI, with local on demand*.
 
 Old audio is **not** re-generated when you change the model or voice: existing
 recordings stay until you ask for new ones. On a passage screen,
@@ -438,7 +446,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 271 tests, node:test, no network and no paid calls
+npm test          # 272 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

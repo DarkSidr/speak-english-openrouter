@@ -464,6 +464,22 @@ test('local OpenPronounce assessment posts the recording and text and returns it
   assert.equal(backend.requests.filter(item => item.url.endsWith('/assess')).length, 1);
 });
 
+test('a local-only read-aloud check stores the OpenPronounce result without OpenRouter calls', async t => {
+  const assessment = { mode: 'read', score: 49.4, scores: { total: 49.4, accuracy: 53.1, fluency: 61.8, prosodic: 49.3 }, reliable: true, reasons: [], transcription: 'I HAVE THREE BROTHERS', errors: [{ word: 'three', expected: 'θɹi', heard: 'sri', missing: false, confidence: 0.9, phones: [] }] };
+  const backend = harness(t, { extraRoutes: [['/assess', { body: assessment, contentType: 'application/json' }]] });
+  await backend.call('save-settings', { localAssessment: true, readCheckSource: 'local' });
+  const before = backend.requests.length;
+  const result = await backend.call('local-read-check', { text: 'I have three brothers.', language: 'en-US', wavBase64 });
+  assert.equal(result.record.source, 'local');
+  assert.equal(result.record.text, 'I have three brothers.');
+  assert.deepEqual(result.record.local, assessment);
+  assert.equal(result.state.readChecks.length, 1);
+  assert.equal(result.state.readChecks[0].source, 'local');
+  assert.equal(backend.requests.length, before + 1, 'only the local service was called');
+  assert.ok(backend.requests[backend.requests.length - 1].url.endsWith('/assess'));
+  assert.equal(storedState(backend).readChecks.length, 1);
+});
+
 test('local OpenPronounce assessment is refused when off, unsupported, silent, or unreachable', async t => {
   const backend = harness(t);
   await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'en-US', wavBase64 }), /turned off/);

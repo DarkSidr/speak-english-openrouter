@@ -85,6 +85,14 @@ function settingsRows(env, settings) {
     row('startAllowanceSeconds', t('Thinking time (seconds)'), settings.startAllowanceSeconds, 'number', { min: 0, max: 30, step: 1 }, Number),
     row('speakingTimeFactor', t('Speaking limit (times the reference length)'), settings.speakingTimeFactor, 'number', { min: 1, max: 5, step: 0.5 }, Number),
     row('cefrLevel', t('Conversation level (CEFR)'), settings.cefrLevel, 'dropdown', { description: t('The difficulty the free-conversation partner aims at.'), options: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => ({ value: level, label: level })) }),
+    row('readCheckSource', t('Read-aloud check assessment'), settings.readCheckSource, 'dropdown', {
+      description: t('Local only uses OpenPronounce on this computer and no OpenRouter credit. Both keeps the AI check and offers local on demand.'),
+      options: [
+        { value: 'ai', label: t('OpenRouter AI only') },
+        { value: 'both', label: t('OpenRouter AI, with local on demand') },
+        { value: 'local', label: t('Local OpenPronounce only') },
+      ],
+    }),
     row('explainAfterFailures', t('Misses before an explanation is suggested'), settings.explainAfterFailures, 'number', { min: 1, max: 20, step: 1 }, Number),
     row('handsFree', t('Hands-free mode'), settings.handsFree, 'toggle', { description: t('Start and end the recording automatically: a pause submits the take. Currently used for shadowing, recall and free conversation.') }),
     row('vadSilenceMs', t('Submit after silence (ms)'), settings.vadSilenceMs, 'number', { min: 500, max: 5000, step: 100, description: t('In hands-free mode, a pause this long counts as the end of a take.') }, Number),

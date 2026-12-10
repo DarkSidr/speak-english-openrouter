@@ -307,11 +307,12 @@ function createBackend(ctx, services = {}) {
    * Scores one recording with OpenPronounce on this computer. The audio never
    * leaves the machine; the result is shown, not stored.
    */
-  async function localPronunciationAssessment({ text, language, wavBase64 }) {
+  async function localAssessmentResult({ text, language, wavBase64 }) {
     const url = localServiceUrl();
     const current = settings();
     const reference = checkReadText(text);
-    const code = isLanguage(language) ? LANGUAGES[language].tts : LANGUAGES[current.targetLanguage].tts;
+    const locale = isLanguage(language) ? language : current.targetLanguage;
+    const code = LANGUAGES[locale].tts;
     if (!LOCAL_ASSESSMENT_LANGUAGES.has(code)) {
       throw new Error(t('OpenPronounce supports English, French, Spanish, German, Italian, Portuguese and Dutch.'));
     }
@@ -335,7 +336,29 @@ function createBackend(ctx, services = {}) {
       const message = body?.error?.message ?? `HTTP ${response.status}`;
       throw new Error(t('The local pronunciation service refused the request: {message}', { message }));
     }
-    return { assessment: body, recording };
+    return { assessment: body, recording, reference, locale };
+  }
+
+  /** The on-demand local check in Shadowing and the extra button in Read-aloud check; nothing is stored. */
+  async function localPronunciationAssessment(input) {
+    const { assessment, recording } = await localAssessmentResult(input);
+    return { assessment, recording };
+  }
+
+  /** A read-aloud check scored only by OpenPronounce; the result is kept in the history. */
+  async function localReadCheck(input) {
+    const { assessment, recording, reference, locale } = await localAssessmentResult(input);
+    const record = {
+      id: randomUUID(),
+      createdAt: Date.now(),
+      language: locale,
+      text: reference,
+      source: 'local',
+      local: assessment,
+      recording,
+    };
+    store.change(state => { addReadCheck(state, record); });
+    return { record, state: view() };
   }
 
   /** The settings page's microphone test: transcribes a short English recording and compares it. Nothing is stored. */
@@ -593,6 +616,7 @@ function createBackend(ctx, services = {}) {
     'test-transcription': testTranscription,
     'test-local-assessment': testLocalAssessment,
     'local-pronunciation-assessment': localPronunciationAssessment,
+    'local-read-check': localReadCheck,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
     'read-check-example': readCheckExample,

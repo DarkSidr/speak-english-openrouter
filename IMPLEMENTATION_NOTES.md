@@ -632,3 +632,22 @@ account.
   unsupported language, silent take), settings validation, and the full path
   against the running service was checked manually. `npm test` is 271 on
   Node 26.
+
+## Unreleased: a read-aloud check that is local only
+
+The local scorer was an extra button after the paid OpenRouter check, which made
+the learner pay for an analysis they did not want.
+
+- New setting `readCheckSource`: `'ai'`, `'both'` (the old behaviour: AI check,
+  local on demand) or `'local'`. Default `'ai'`.
+- In `'local'` mode, the home card and the screen no longer require the
+  OpenRouter key, an STT model or an analysis model; the recording goes only to
+  `POST /assess` on the local service.
+- New backend operation `local-read-check` runs the same local assessment and
+  stores a history record with `source: 'local'` and the compact OpenPronounce
+  result. The history, its summary and the teacher prompt understand local
+  records (score plus expected/heard phones) as well as AI records.
+- The local button in `'both'` mode is hidden in `'ai'` mode.
+- The settings page gets a *Read-aloud check assessment* dropdown.
+- Tests: local-only check stores the record and makes exactly one local request,
+  settings validation. `npm test` is 272 on Node 26.
