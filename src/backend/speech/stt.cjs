@@ -80,8 +80,8 @@ function readTranscription(response) {
  * provider's per-word confidence when it reports them. Resolves to
  * { text, language, duration, words, usage }.
  */
-async function transcribeAudio({ wav, modelId, language, key, fetchImpl, signal, timeoutMs, detailed = false }) {
-  const problem = recordedWavProblem(wav);
+async function transcribeAudio({ wav, modelId, language, key, fetchImpl, signal, timeoutMs, detailed = false, maxSeconds }) {
+  const problem = recordedWavProblem(wav, maxSeconds === undefined ? {} : { maxSeconds });
   if (problem) throw new SpeechError(SERVICE, 'bad-audio', `the recording cannot be transcribed: ${problem}`);
   if (wav.length > TRANSCRIPTION_MAX_CHARS) throw invalidInput('the recording is too large to send');
   const body = {

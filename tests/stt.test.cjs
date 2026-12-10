@@ -95,6 +95,17 @@ test('a recording that is not the plugin\'s WAV is refused before any request', 
   }
 });
 
+test('a long recording is accepted only when the caller raises the length limit', async () => {
+  const long = makeWav({ seconds: 45, amplitude: 0.2 });
+  const refused = transcribe([['/audio/transcriptions', ok()]], { wav: long });
+  assert.equal((await rejection(refused.promise)).code, 'bad-audio');
+  assert.equal(refused.calls.length, 0);
+
+  const allowed = transcribe([['/audio/transcriptions', ok()]], { wav: long, maxSeconds: 120 });
+  assert.equal((await allowed.promise).text, 'I would like a cup of coffee.');
+  assert.equal(allowed.calls.length, 1);
+});
+
 test('an unusable model id or missing key is refused before any request', async () => {
   for (const overrides of [{ modelId: 'noslug' }, { key: '' }, { key: 'has space' }]) {
     const { promise, calls } = transcribe([['/audio/transcriptions', ok()]], overrides);

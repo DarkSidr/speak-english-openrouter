@@ -76,7 +76,7 @@ function recordingLevel(bytes) {
  * it can. The plugin's recorder writes this format; the check keeps unusable
  * bytes from becoming a billed request.
  */
-function recordedWavProblem(bytes) {
+function recordedWavProblem(bytes, { maxSeconds = RECORDING_MAX_SECONDS } = {}) {
   const wav = describeWav(bytes);
   if (!wav) return 'not a WAV file';
   if (wav.audioFormat !== PCM_FORMAT) return `not PCM (format ${wav.audioFormat})`;
@@ -84,7 +84,7 @@ function recordedWavProblem(bytes) {
   if (wav.sampleRate !== RECORDING_SAMPLE_RATE) return `${wav.sampleRate} Hz, expected ${RECORDING_SAMPLE_RATE} Hz`;
   if (wav.bitsPerSample !== 16) return `${wav.bitsPerSample}-bit, expected 16-bit`;
   if (wav.dataBytes === 0) return 'the recording is empty';
-  if (wav.seconds > RECORDING_MAX_SECONDS) return `${wav.seconds.toFixed(1)} s long, the limit is ${RECORDING_MAX_SECONDS} s`;
+  if (wav.seconds > maxSeconds) return `${wav.seconds.toFixed(1)} s long, the limit is ${maxSeconds} s`;
   return null;
 }
 

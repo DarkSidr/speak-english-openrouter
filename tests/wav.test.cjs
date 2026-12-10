@@ -43,6 +43,13 @@ test('recordedWavProblem accepts 16 kHz mono 16-bit PCM up to the limit', () => 
   accepted(makeWav({ seconds: RECORDING_MAX_SECONDS }));
 });
 
+test('a caller can raise the length limit for a long take, while the default stays 30 seconds', () => {
+  const long = makeWav({ seconds: 45 });
+  assert.match(recordedWavProblem(long), new RegExp(`limit is ${RECORDING_MAX_SECONDS} s`));
+  assert.equal(recordedWavProblem(long, { maxSeconds: 120 }), null);
+  assert.match(recordedWavProblem(makeWav({ seconds: 121 }), { maxSeconds: 120 }), /limit is 120 s/);
+});
+
 test('recordedWavProblem names what is wrong', () => {
   const cases = [
     [new Uint8Array(0), 'not a WAV file'],

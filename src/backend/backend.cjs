@@ -388,6 +388,7 @@ function createBackend(ctx, services = {}) {
       fetchImpl,
       signal: ctx.signal,
       detailed: await sttReportsWordConfidence(sttModel),
+      maxSeconds: READ_CHECK_MAX_SECONDS,
     });
     const transcript = transcription.text.trim();
     if (transcript === '') throw new SpeechError('openrouter', 'no-speech', 'OpenRouter heard no speech in the recording');

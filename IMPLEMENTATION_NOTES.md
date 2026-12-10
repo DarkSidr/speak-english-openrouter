@@ -532,3 +532,17 @@ This remains an estimate, not a phoneme measurement. Tests: detailed STT
 request and word parsing, confidence marking without changing the match, the
 unsure mark in the frontend, and transcript/unsure words in the feedback
 request. `npm test` is 264 on Node 26.
+
+## Unreleased: read-aloud recordings longer than 30 seconds
+
+`recordedWavProblem` had a hard 30-second cap, inherited from the short takes
+that shadowing and recall score. The read-aloud check allows two minutes, so a
+34-second reading was refused before transcription with "the limit is 30 s".
+
+- `recordedWavProblem` and `transcribeAudio` take an optional `maxSeconds`; the
+  default stays 30 seconds, so every sentence-sized take is unchanged.
+- `score-read-check` passes `READ_CHECK_MAX_SECONDS` (120), matching the
+  recorder and the separate 5.2 MB base64 ceiling.
+- Tests: a 45 s WAV is refused by default and accepted with `maxSeconds: 120`,
+  and a 35 s read-aloud check records its comparison. `npm test` is 267 on
+  Node 26.
