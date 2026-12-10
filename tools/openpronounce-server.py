@@ -25,6 +25,7 @@ import argparse
 import base64
 import json
 import os
+import shutil
 import signal
 import sys
 import tempfile
@@ -157,6 +158,8 @@ def assess_request(payload):
     if len(text) > 4000:
         raise ValueError("the text is longer than 4000 characters")
     lang = language_code(payload.get("language"))
+    if lang != "en" and shutil.which("espeak-ng") is None:
+        raise ValueError("espeak-ng is required for languages other than English")
 
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as handle:
         handle.write(audio)
