@@ -66,6 +66,16 @@ test('languages are named in English, with the region where one language has sev
   assert.equal(new Set(languageOptions().map(option => option.label)).size, LANGUAGE_CODES.length, 'no two languages share a label');
 });
 
+test('conversation takes are merged into one WAV with a gap between them', async () => {
+  const { encodeWav, mergeWavs } = await load('wav.js');
+  const { describeWav } = require('../src/backend/speech/wav.cjs');
+  const first = encodeWav(new Float32Array(16000).fill(0.1));
+  const second = encodeWav(new Float32Array(32000).fill(0.1));
+  const merged = mergeWavs([first, second], 0.5);
+  assert.equal(describeWav(merged).seconds, 3.5);
+  assert.equal(mergeWavs([], 0.5).length, 0);
+});
+
 test('the browser-side WAV encoder produces exactly what the scoring check accepts', async () => {
   const { encodeWav, toBase64, fromBase64 } = await load('wav.js');
   const samples = Float32Array.from({ length: 16000 * 2 }, (_, index) => Math.sin(index / 20) * 1.5);

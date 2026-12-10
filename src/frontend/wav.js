@@ -15,6 +15,46 @@ export function encodeWav(samples) {
   return new Uint8Array(view.buffer);
 }
 
+/** The samples of one 16 kHz mono 16-bit PCM WAV, or null when the bytes are not that format. */
+function wavSamples(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 44) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = offset => String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+  let format = null;
+  for (let offset = 12; offset + 8 <= bytes.length;) {
+    const id = tag(offset);
+    const size = view.getUint32(offset + 4, true);
+    const body = offset + 8;
+    if (id === 'fmt ' && size >= 16 && body + 16 <= bytes.length) {
+      format = { audioFormat: view.getUint16(body, true), channels: view.getUint16(body + 2, true), sampleRate: view.getUint32(body + 4, true), bitsPerSample: view.getUint16(body + 14, true) };
+    }
+    if (id === 'data') {
+      if (!format || format.audioFormat !== 1 || format.channels !== 1 || format.sampleRate !== WAV_SAMPLE_RATE || format.bitsPerSample !== 16) return null;
+      const length = Math.min(size, bytes.length - body) / 2;
+      const samples = new Float32Array(length);
+      for (let index = 0; index < length; index += 1) samples[index] = view.getInt16(body + index * 2, true) / 0x8000;
+      return samples;
+    }
+    offset = body + size + (size % 2);
+  }
+  return null;
+}
+
+/** Joins several 16 kHz mono WAV takes with a short gap, for one analysis of a whole conversation. */
+export function mergeWavs(wavs, gapSeconds = 0.35) {
+  const chunks = wavs.map(wavSamples).filter(Boolean);
+  if (chunks.length === 0) return new Uint8Array();
+  const gap = Math.max(0, Math.round(WAV_SAMPLE_RATE * gapSeconds));
+  const total = chunks.reduce((length, chunk) => length + chunk.length, 0) + gap * (chunks.length - 1);
+  const merged = new Float32Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, at);
+    at += chunk.length + gap;
+  }
+  return encodeWav(merged);
+}
+
 /** Resamples mono samples from any rate to 16 kHz (linear interpolation); 16 kHz input is returned as is. */
 export function resampleTo16k(samples, sampleRate) {
   if (!(sampleRate > 0) || sampleRate === WAV_SAMPLE_RATE || samples.length === 0) return samples;

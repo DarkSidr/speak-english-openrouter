@@ -734,3 +734,20 @@ its own flag to false, and the average still included that turn.
   score; the average uses the other {reliable}." or asks for longer sentences
   when none were scored. The per-turn line says "too short to score".
 - Tests cover the exclusion and the message. `npm test` is 275 on Node 26.
+
+## Unreleased: conversation analysis on the whole session
+
+Scoring each turn separately made short conversational replies look like a
+problem ("too short to score") and produced many tiny, unreliable results. The
+conversation now keeps each learner WAV and runs one free-speech analysis when
+the conversation finishes:
+
+- `mergeWavs` joins the 16 kHz mono takes with a 0.35 s gap, so words from
+  different turns do not run together. The result is one local
+  `POST /assess` with an empty reference text.
+- The finish screen runs it automatically when `autoLocalAssessment` is on, or
+  offers **Assess the conversation locally (free)**. The result is a normal
+  free-speech block: scores, transcription, unclear words. There are no per-turn
+  "too short" lines and no per-turn aggregation.
+- Shadowing, Recall, Review, Respond and Read-aloud still score their own takes.
+- Tests: WAV merging with a gap. `npm test` is 276 on Node 26.
