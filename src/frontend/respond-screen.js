@@ -3,6 +3,9 @@ import { appendWithKey, REGISTER_LABELS } from './labels.js';
 import { respondablePassages, sample } from './exercise-picks.js';
 import { createBlobPlayer, createPlayer, createSentencePlayer, playOrStop, playSentences } from './sentence-player.js';
 import { createTakeRecorder } from './take-recorder.js';
+import { blobToWav } from './recorder.js';
+import { toBase64 } from './wav.js';
+import { renderLocalAssessment } from './local-assessment-view.js';
 import { answerSpeakLimitMs, answerStartLimitMs, secondsLeft } from './time-limits.js';
 import { t } from './i18n.js';
 
@@ -109,6 +112,30 @@ export function respondScreen(app, root, signal) {
     app.ui.button(verdict, t('Missed it'), () => giveVerdict(current, false), scope, { key: 'no' });
     app.ui.button(verdict, t('Answered'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
     body.append(el('p', 'se-muted', t('It counts as answered when you got the meaning across with what you memorized. It need not be word for word, nor the whole passage.')));
+    if (current.taken) {
+      const localBox = el('div', 'se-local');
+      body.append(localBox);
+      void renderLocalAnswer(current, scope, localBox);
+    }
+  }
+
+  /** Free-speech local scoring of the answer: it has no reference sentence, so OpenPronounce scores what it hears. */
+  async function renderLocalAnswer(current, scope, localBox) {
+    if (!app.state.settings.localAssessment) return;
+    const run = async () => {
+      localBox.replaceChildren(el('p', 'se-muted', t('Assessing with OpenPronounce…')));
+      try {
+        const { wav } = await blobToWav(current.taken.blob);
+        const { assessment } = await app.call('local-free-assessment', { language: current.passage.targetLanguage, wavBase64: toBase64(wav) });
+        if (scope.aborted || signal.aborted) return;
+        renderLocalAssessment(localBox, assessment);
+      } catch (cause) {
+        if (scope.aborted || signal.aborted) return;
+        localBox.replaceChildren(el('p', 'se-muted', t('Local assessment unavailable.')));
+      }
+    };
+    if (app.state.settings.autoLocalAssessment) { void run(); return; }
+    app.ui.button(localBox, t('Assess locally (free)'), run, scope, { variant: 'ghost' });
   }
 
   async function timeOut(current, limit) {

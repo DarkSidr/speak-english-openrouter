@@ -75,6 +75,22 @@ export function renderLocalAssessment(parent, assessment) {
     if (typeof scores[key] === 'number') chips.append(el('span', 'se-score', t(label, { value: shown(scores[key]) })));
   }
   box.append(chips);
+  if (assessment.mode === 'free') {
+    if (assessment.reliable === false) {
+      box.append(el('p', 'se-warning', t('There was too little clear speech to score this take; treat the scores as a hint.')));
+      if (Array.isArray(assessment.reasons) && assessment.reasons.length > 0) box.append(el('p', 'se-muted', assessment.reasons.join(' ')));
+    }
+    if (typeof assessment.transcription === 'string' && assessment.transcription !== '') {
+      box.append(el('p', 'se-muted', t('Local transcription: {text}', { text: assessment.transcription })));
+    }
+    if (Array.isArray(assessment.unclearWords) && assessment.unclearWords.length > 0) {
+      box.append(el('p', 'se-label', t('Unclear words')));
+      box.append(el('p', 'se-local-words', assessment.unclearWords.join(', ')));
+    }
+    box.append(el('p', 'se-muted se-note', t('Free-speech scores from OpenPronounce on this computer: a model estimate, not a human rater.')));
+    parent.replaceChildren(box);
+    return;
+  }
   if (assessment.reliable === false) {
     box.append(el('p', 'se-warning', t('The recording did not match the text well enough; treat the scores as a hint.')));
     if (Array.isArray(assessment.reasons) && assessment.reasons.length > 0) box.append(el('p', 'se-muted', assessment.reasons.join(' ')));

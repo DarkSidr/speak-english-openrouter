@@ -686,3 +686,18 @@ UI showed much more. The plugin result now carries the same useful structure:
   restricted to that unit and those verbs.
 - Tests: aggregate/summary helpers and the invalid service action. `npm test` is
   274 on Node 26.
+
+## Unreleased: local scores for Respond and free conversation
+
+- New operation `local-free-assessment`: the same local service with an empty
+  reference text, so OpenPronounce scores an answer as free speech. The service
+  already supported this; the compact result is score, dimensions, transcription
+  and unclear words.
+- Respond calls it after an answer when automatic local scoring is on (or shows
+  **Assess locally (free)** when it is off); the local block appears under the
+  answer. Free conversation scores each learner turn and aggregates at the end,
+  as described above.
+- Free-speech local results have their own view: score chips, reliability, local
+  transcription and unclear words (no word grid or reference phones).
+- Tests: the free-speech operation sends `text: ""` and returns the assessment.
+  `npm test` is 275 on Node 26.

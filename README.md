@@ -255,13 +255,14 @@ costs no OpenRouter credit. The scores are a model estimate, not a calibrated
 human rating.
 
 **Where it runs.** With *Assess every speaking take locally* on, Shadowing,
-Recall and Review score each take automatically; without it they offer **Assess
-locally (free)**. A free conversation scores each learner turn locally and the
-finish screen averages the turns and lists the repeated phone patterns. In
-`local` read-aloud mode the result is stored in the history, and **Take the weak
-spots to the teacher** sends the local word/phone errors. The settings also
-**Start OpenPronounce** / **Stop OpenPronounce** the user service and show
-whether it is running.
+Recall, Review and Respond score each take automatically; without it they offer
+**Assess locally (free)**. Respond has no reference sentence, so its answer is
+scored as free speech: score, accuracy/fluency/prosody and unclear words. A free
+conversation scores each learner turn locally and the finish screen averages the
+turns and lists the repeated phone patterns. In `local` read-aloud mode the
+result is stored in the history, and **Take the weak spots to the teacher**
+sends the local word/phone errors. The settings also **Start OpenPronounce** /
+**Stop OpenPronounce** the user service and show whether it is running.
 
 The first request loads the models (a few seconds); a warm short sentence takes
 well under a second on CPU, and a long read-aloud takes longer.
@@ -456,7 +457,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 274 tests, node:test, no network and no paid calls
+npm test          # 275 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
