@@ -581,3 +581,21 @@ listen to first.
 - Tests: the operation synthesizes the cleaned text with the configured voice,
   stores no check, and is refused for empty text or no model. `npm test` is 268
   on Node 26.
+
+## Unreleased: feedback language and no invented problems
+
+A read-aloud result at 100% transcript match came back with a Spanish summary and
+English tips, and some `heardAs` values simply repeated the word ("with · heard
+as with"). The feedback model had ignored the target language and filled the
+list with invented issues.
+
+- Both pronunciation prompts now say explicitly: write the summary and every tip
+  in English, whatever the target language is, and do not answer in another
+  language.
+- They also say not to invent problems to fill the list; a transcript that
+  matches the reference is not a problem by itself, and a clear recording gets an
+  empty `words` array.
+- `parseWords` drops `heardAs` when it normalises to the same word, so the UI no
+  longer prints "heard as with" for an unchanged word.
+- Tests cover the redundant `heardAs` and the English instruction in the prompt.
+  `npm test` is 269 on Node 26.
