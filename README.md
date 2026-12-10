@@ -258,10 +258,11 @@ human rating.
 Recall, Review and Respond score each take automatically; without it they offer
 **Assess locally (free)**. Respond has no reference sentence, so its answer is
 scored as free speech: score, accuracy/fluency/prosody and unclear words. A free
-conversation scores each learner turn as free speech (there is no reference
-text) and the finish screen averages the turns and lists the unclear words.
-Turns that OpenPronounce finds too short or too quiet to score are marked in the
-bubble and left out of the average; the summary says how many were skipped. In `local` read-aloud mode the
+conversation keeps the learner's turns and scores the whole session once at the
+end, with a short gap between turns. Short replies are fine: the local model
+gets all the speech together as free speech. The finish screen shows the score,
+dimensions, transcription and unclear words. With automatic local scoring off,
+the finish screen offers **Assess the conversation locally (free)**. In `local` read-aloud mode the
 result is stored in the history, and **Take the weak spots to the teacher**
 sends the local word/phone errors. The settings also **Start OpenPronounce** /
 **Stop OpenPronounce** the user service and show whether it is running.
@@ -459,7 +460,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 275 tests, node:test, no network and no paid calls
+npm test          # 276 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256
