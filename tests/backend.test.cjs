@@ -464,6 +464,17 @@ test('local OpenPronounce assessment posts the recording and text and returns it
   assert.equal(backend.requests.filter(item => item.url.endsWith('/assess')).length, 1);
 });
 
+test('free-speech local assessment sends no reference text', async t => {
+  const assessment = { mode: 'free', score: 64.2, scores: { total: 64.2, accuracy: 60, fluency: 70 }, reliable: true, reasons: [], transcription: 'HELLO THERE', unclearWords: ['there'], words: [] };
+  const backend = harness(t, { extraRoutes: [['/assess', { body: assessment, contentType: 'application/json' }]] });
+  await backend.call('save-settings', { localAssessment: true });
+  const result = await backend.call('local-free-assessment', { language: 'en-US', wavBase64 });
+  assert.deepEqual(result.assessment, assessment);
+  const body = JSON.parse(backend.requests.find(item => item.url.endsWith('/assess')).init.body);
+  assert.equal(body.text, '');
+  assert.equal(body.language, 'en');
+});
+
 test('a local-only read-aloud check stores the OpenPronounce result without OpenRouter calls', async t => {
   const assessment = { mode: 'read', score: 49.4, scores: { total: 49.4, accuracy: 53.1, fluency: 61.8, prosodic: 49.3 }, reliable: true, reasons: [], transcription: 'I HAVE THREE BROTHERS', errors: [{ word: 'three', expected: 'θɹi', heard: 'sri', missing: false, confidence: 0.9, phones: [] }] };
   const backend = harness(t, { extraRoutes: [['/assess', { body: assessment, contentType: 'application/json' }]] });

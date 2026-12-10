@@ -335,7 +335,8 @@ function createBackend(ctx, services = {}) {
   async function localAssessmentResult({ text, language, wavBase64 }) {
     const url = localServiceUrl();
     const current = settings();
-    const reference = checkReadText(text);
+    // An empty text means free speech: OpenPronounce scores it without a reference.
+    const reference = typeof text === 'string' && text.trim() !== '' ? checkReadText(text) : '';
     const locale = isLanguage(language) ? language : current.targetLanguage;
     const code = LANGUAGES[locale].tts;
     if (!LOCAL_ASSESSMENT_LANGUAGES.has(code)) {
@@ -366,6 +367,12 @@ function createBackend(ctx, services = {}) {
 
   /** The on-demand local check in Shadowing and the extra button in Read-aloud check; nothing is stored. */
   async function localPronunciationAssessment(input) {
+    const { assessment, recording } = await localAssessmentResult(input);
+    return { assessment, recording };
+  }
+
+  /** Free-speech scoring for an answer without a reference text; nothing is stored. */
+  async function localFreeAssessment(input) {
     const { assessment, recording } = await localAssessmentResult(input);
     return { assessment, recording };
   }
@@ -644,6 +651,7 @@ function createBackend(ctx, services = {}) {
     'local-service-control': localServiceControl,
     'local-pronunciation-assessment': localPronunciationAssessment,
     'local-read-check': localReadCheck,
+    'local-free-assessment': localFreeAssessment,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
     'read-check-example': readCheckExample,
