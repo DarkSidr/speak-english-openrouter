@@ -720,3 +720,17 @@ then merged errors from different turns into one list.
 - Read-aloud, Shadowing, Recall, Review and Respond still use read mode with the
   sentence as reference where one exists; Respond uses free speech.
 - Tests cover the free aggregate and summary line. `npm test` is 275 on Node 26.
+
+## Unreleased: short conversation turns no longer poison the summary
+
+A conversation summary showed a score and "too little clear speech to score this
+take" at the same time: one short turn had `reliable: false`, the aggregate set
+its own flag to false, and the average still included that turn.
+
+- `aggregateLocal` now averages only turns with `reliable !== false` when at
+  least one is usable; if none is, it keeps all and reports a hint. It carries
+  `turns`, `reliableTurns` and `unreliableTurns`.
+- The free-speech summary says "{unreliable} of {total} turns were too short to
+  score; the average uses the other {reliable}." or asks for longer sentences
+  when none were scored. The per-turn line says "too short to score".
+- Tests cover the exclusion and the message. `npm test` is 275 on Node 26.

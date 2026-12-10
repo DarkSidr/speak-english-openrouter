@@ -7,6 +7,7 @@ const shown = value => (typeof value === 'number' && Number.isFinite(value) ? `$
 export function localSummaryLine(assessment) {
   const score = typeof assessment.score === 'number' ? `${Math.round(assessment.score * 10) / 10}%` : '—';
   if (assessment.mode === 'free') {
+    if (assessment.reliable === false) return t('Local {score} · too short to score', { score });
     const unclear = Array.isArray(assessment.unclearWords) ? assessment.unclearWords.length : 0;
     return unclear > 0 ? t('Local {score} · {count} unclear words', { score, count: unclear }) : t('Local {score}', { score });
   }
@@ -20,15 +21,17 @@ export function localSummaryLine(assessment) {
 
 /** One result for a whole conversation: average the turn scores, keep every error and phone pattern. */
 export function aggregateLocal(assessments) {
+  // A very short turn is marked unreliable; it should not drag the average down.
+  const usable = assessments.filter(assessment => assessment.reliable !== false);
+  const used = usable.length > 0 ? usable : assessments;
   const totals = {};
   const counts = {};
   const errors = [];
   const unclear = [];
   let score = 0;
   let scored = 0;
-  let reliable = true;
   let free = false;
-  for (const assessment of assessments) {
+  for (const assessment of used) {
     if (assessment.mode === 'free') free = true;
     if (typeof assessment.score === 'number') { score += assessment.score; scored += 1; }
     for (const [key, value] of Object.entries(assessment.scores ?? {})) {
@@ -38,7 +41,6 @@ export function aggregateLocal(assessments) {
     }
     if (Array.isArray(assessment.errors)) errors.push(...assessment.errors);
     if (Array.isArray(assessment.unclearWords)) unclear.push(...assessment.unclearWords);
-    if (assessment.reliable === false) reliable = false;
   }
   const scores = {};
   for (const [key, total] of Object.entries(totals)) scores[key] = total / counts[key];
@@ -46,13 +48,16 @@ export function aggregateLocal(assessments) {
     mode: free ? 'free' : 'read',
     score: scored > 0 ? score / scored : null,
     scores,
-    reliable,
+    reliable: usable.length === assessments.length,
     reasons: [],
     transcription: '',
     flagged: errors.length,
     words: [],
     errors,
     unclearWords: [...new Set(unclear)],
+    turns: assessments.length,
+    reliableTurns: usable.length,
+    unreliableTurns: assessments.length - usable.length,
   };
 }
 
@@ -85,7 +90,13 @@ export function renderLocalAssessment(parent, assessment) {
   }
   box.append(chips);
   if (assessment.mode === 'free') {
-    if (assessment.reliable === false) {
+    if (typeof assessment.turns === 'number' && assessment.turns > 0) {
+      if (assessment.reliableTurns === 0) {
+        box.append(el('p', 'se-warning', t('None of the {count} turns had enough clear speech to score. Speak in longer sentences and try again.', { count: assessment.turns })));
+      } else if (assessment.unreliableTurns > 0) {
+        box.append(el('p', 'se-muted', t('{unreliable} of {total} turns were too short to score; the average uses the other {reliable}.', { unreliable: assessment.unreliableTurns, total: assessment.turns, reliable: assessment.reliableTurns })));
+      }
+    } else if (assessment.reliable === false) {
       box.append(el('p', 'se-warning', t('There was too little clear speech to score this take; treat the scores as a hint.')));
       if (Array.isArray(assessment.reasons) && assessment.reasons.length > 0) box.append(el('p', 'se-muted', assessment.reasons.join(' ')));
     }
