@@ -259,7 +259,9 @@ Recall, Review and Respond score each take automatically; without it they offer
 **Assess locally (free)**. Respond has no reference sentence, so its answer is
 scored as free speech: score, accuracy/fluency/prosody and unclear words. A free
 conversation scores each learner turn as free speech (there is no reference
-text) and the finish screen averages the turns and lists the unclear words. In `local` read-aloud mode the
+text) and the finish screen averages the turns and lists the unclear words.
+Turns that OpenPronounce finds too short or too quiet to score are marked in the
+bubble and left out of the average; the summary says how many were skipped. In `local` read-aloud mode the
 result is stored in the history, and **Take the weak spots to the teacher**
 sends the local word/phone errors. The settings also **Start OpenPronounce** /
 **Stop OpenPronounce** the user service and show whether it is running.
