@@ -3,6 +3,21 @@ import { t } from './i18n.js';
 
 const shown = value => (typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 10) / 10}%` : '—');
 
+/** The phone substitutions that repeat across the flagged words, most frequent first. */
+export function phonePatterns(assessment) {
+  const counts = new Map();
+  for (const error of Array.isArray(assessment.errors) ? assessment.errors : []) {
+    for (const phone of Array.isArray(error.phones) ? error.phones : []) {
+      const expected = typeof phone.expected === 'string' ? phone.expected : '';
+      const heard = typeof phone.heard === 'string' && phone.heard !== '' ? phone.heard : '∅';
+      if (expected === '' || expected === phone.heard) continue;
+      const key = `${expected} → ${heard}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+}
+
 /**
  * The result of one OpenPronounce check: scores, an unreliable-recording warning,
  * the local transcription, and the words the phone recogniser heard differently.
@@ -24,15 +39,38 @@ export function renderLocalAssessment(parent, assessment) {
   if (typeof assessment.transcription === 'string' && assessment.transcription !== '') {
     box.append(el('p', 'se-muted', t('Local transcription: {text}', { text: assessment.transcription })));
   }
-  if (Array.isArray(assessment.errors) && assessment.errors.length > 0) {
+  const words = Array.isArray(assessment.words) ? assessment.words : [];
+  const errors = Array.isArray(assessment.errors) ? assessment.errors : [];
+  const flagged = typeof assessment.flagged === 'number' ? assessment.flagged : errors.length;
+  if (words.length > 0) {
+    box.append(el('p', 'se-label', t('{flagged} of {total} words need work', { flagged, total: words.length })));
+    const grid = el('p', 'se-local-words');
+    for (const word of words) {
+      const span = el('span', `se-local-word${word.mispronounced ? ' se-local-flagged' : ''}`, word.word);
+      if (typeof word.expected === 'string' || typeof word.heard === 'string') {
+        span.title = t('Expected /{expected}/, heard /{heard}/', { expected: word.expected || '—', heard: word.heard || '—' });
+      }
+      grid.append(span, ' ');
+    }
+    box.append(grid);
+  }
+  const patterns = phonePatterns(assessment);
+  if (patterns.length > 0) {
+    box.append(el('p', 'se-label', t('Sounds to work on')));
+    const list = el('ul', 'se-word-list');
+    for (const [pair, count] of patterns) list.append(el('li', '', t('/{pair}/ · {count}×', { pair, count })));
+    box.append(list);
+  }
+  if (errors.length > 0) {
     box.append(el('p', 'se-label', t('What the local model heard')));
     const list = el('ul', 'se-word-list');
-    for (const item of assessment.errors) {
+    for (const item of errors) {
       const expected = item.expected === '' ? '—' : item.expected;
       const heard = item.heard === '' ? '—' : item.heard;
+      const sure = typeof item.confidence === 'number' ? t(' ({value}% sure)', { value: Math.round(item.confidence * 100) }) : '';
       const line = item.missing
-        ? t('{word}: not said', { word: item.word })
-        : t('{word}: expected /{expected}/, heard /{heard}/', { word: item.word, expected, heard });
+        ? t('{word}: not said{confidence}', { word: item.word, confidence: sure })
+        : t('{word}: expected /{expected}/, heard /{heard}/{confidence}', { word: item.word, expected, heard, confidence: sure });
       list.append(el('li', '', line));
     }
     box.append(list);

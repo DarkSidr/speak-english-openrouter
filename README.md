@@ -249,9 +249,13 @@ languages. The URL must be loopback: the audio is never sent to another host.
 Once enabled, after a shadowing take or a read-aloud check the screen offers
 **Assess locally (free)**. The result shows the overall, accuracy, fluency and
 prosody scores, an unreliable-recording warning when the take does not match the
-text, the local transcription, and each word with expected and heard phones.
-It is kept on the screen only, not in the history, and it costs no OpenRouter
-credit. The scores are a model estimate, not a calibrated human rating.
+text, the local transcription, how many words need work, the whole text with
+flagged words, the phone substitutions that repeat (**Sounds to work on**), and
+each flagged word with expected/heard phones and the recogniser's confidence.
+In `local` mode the same result is stored in the history, and **Take the weak
+spots to the teacher** sends those local word/phone errors to the teacher. It
+costs no OpenRouter credit. The scores are a model estimate, not a calibrated
+human rating.
 
 The first request loads the models (a few seconds); a warm short sentence takes
 well under a second on CPU, and a long read-aloud takes longer.
@@ -446,7 +450,7 @@ per-passage "re-synthesize" action when you want OpenRouter audio. Add
 
 ```sh
 npm ci
-npm test          # 272 tests, node:test, no network and no paid calls
+npm test          # 273 tests, node:test, no network and no paid calls
 npm run check     # syntax check of every source, test and script file
 npm run build     # dist/ (esbuild: main.js for the browser, backend.cjs for Node)
 npm run package   # release/speak-english-openrouter-<version>.zip + .sha256

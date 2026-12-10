@@ -651,3 +651,19 @@ the learner pay for an analysis they did not want.
 - The settings page gets a *Read-aloud check assessment* dropdown.
 - Tests: local-only check stores the record and makes exactly one local request,
   settings validation. `npm test` is 272 on Node 26.
+
+## Unreleased: structured local results
+
+The local service returned only scores and flagged errors; the OpenPronounce web
+UI showed much more. The plugin result now carries the same useful structure:
+
+- `POST /assess` also returns every word (`word`, expected/heard phones,
+  `mispronounced`/`missing`, recogniser confidence) and a `flagged` count.
+- `local-assessment-view.js` shows *N of M words need work*, the whole text with
+  flagged words highlighted, *Sounds to work on* (repeated phone substitutions
+  such as `ð → s`, counted across words), and each flagged word with
+  expected/heard phones and confidence.
+- Local records keep this in the history; the teacher prompt already reads the
+  local errors, so *Take the weak spots to the teacher* now works from the same
+  structured data without another AI call.
+- A unit test covers the phone-pattern grouping. `npm test` is 273 on Node 26.

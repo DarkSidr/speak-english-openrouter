@@ -120,6 +120,24 @@ def compact(result):
         }
 
     differences = result.get("differences") or {}
+    errors = errors_of(differences)
+    words = []
+    for item in differences.get("words") or []:
+        if not isinstance(item, dict):
+            continue
+        word = str(item.get("word") or "")
+        if word == "":
+            continue
+        expected = "".join(str(phone) for phone in item.get("expected") or [])
+        heard = "".join(str(phone) for phone in item.get("actual") or [])
+        words.append({
+            "word": word,
+            "expected": expected,
+            "heard": heard,
+            "mispronounced": bool(item.get("mispronounced")) or bool(item.get("missing")),
+            "missing": bool(item.get("missing")),
+            "confidence": number(item.get("confidence"), 3),
+        })
     return {
         "mode": "read",
         "score": number(result.get("score")),
@@ -130,7 +148,9 @@ def compact(result):
         "audioQuality": result.get("audio_quality") if isinstance(result.get("audio_quality"), dict) else None,
         "wordErrorRate": number(differences.get("word_error_rate"), 3),
         "phonemeErrorRate": number(differences.get("phoneme_error_rate"), 3),
-        "errors": errors_of(differences),
+        "flagged": len(errors),
+        "words": words,
+        "errors": errors,
     }
 
 

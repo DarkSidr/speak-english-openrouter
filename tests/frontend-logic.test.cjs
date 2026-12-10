@@ -78,6 +78,17 @@ test('the browser-side WAV encoder produces exactly what the scoring check accep
   assert.deepEqual(fromBase64(toBase64(wav)), wav);
 });
 
+test('local phone errors are grouped into repeated patterns', async () => {
+  const { phonePatterns } = await load('local-assessment-view.js');
+  const patterns = phonePatterns({ errors: [
+    { phones: [{ expected: 'ð', heard: 's' }, { expected: 'z', heard: 's' }] },
+    { phones: [{ expected: 'ð', heard: 's' }, { expected: 'θ', heard: 's' }] },
+    { phones: [{ expected: 'z', heard: 's' }] },
+  ] });
+  assert.deepEqual(patterns, [['ð → s', 2], ['z → s', 2], ['θ → s', 1]]);
+  assert.deepEqual(phonePatterns({ errors: [{ phones: [{ expected: 'aɪ', heard: 'aɪ' }] }] }), []);
+});
+
 test('the start limit is reading time, rounded up, plus thinking time; punctuation is not read', async () => {
   const { startLimitMs, secondsLeft } = await load('time-limits.js');
   const { readingLength } = await load('languages.js');
