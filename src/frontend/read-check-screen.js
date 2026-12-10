@@ -116,10 +116,11 @@ export function readCheckScreen(app, root, signal) {
   const status = el('p', 'se-status');
   card.append(source, actions);
   const result = el('div', 'se-result');
+  const localResult = el('div', 'se-local');
   const historyBox = el('div', 'se-check-history');
   const exampleNote = el('p', 'se-muted');
   card.append(exampleNote);
-  root.append(header, intro, card, status, result, historyBox);
+  root.append(header, intro, card, status, result, localResult, historyBox);
   const error = errorLine(root);
 
   const placeholder = el('option', '', t('— Type your own —'));
