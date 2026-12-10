@@ -1,6 +1,8 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { openStore } = require('./store.cjs');
 const { openSecrets } = require('./secrets.cjs');
 const { openAudioFiles } = require('./audio-files.cjs');
@@ -38,6 +40,8 @@ const READ_WAV_BASE64_MAX_CHARS = 5_200_000;
 const READ_CHECK_MAX_SECONDS = 120;
 // OpenPronounce 1.1 ships Wav2Vec2 checkpoints for these languages.
 const LOCAL_ASSESSMENT_LANGUAGES = new Set(['en', 'fr', 'es', 'de', 'it', 'pt', 'nl']);
+const LOCAL_SERVICE_UNIT = 'openpronounce.service';
+const execFileAsync = promisify(execFile);
 // A whole-passage reading is kept as the browser recorded it (compressed), a few megabytes at most.
 const READING_BASE64_MAX_CHARS = 8_000_000;
 const READING_MAX_SECONDS = 600;
@@ -289,6 +293,27 @@ function createBackend(ctx, services = {}) {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /** Whether the user service that runs OpenPronounce is active. */
+  async function localServiceStatus() {
+    try {
+      const { stdout } = await execFileAsync('systemctl', ['--user', 'is-active', LOCAL_SERVICE_UNIT], { timeout: 5_000 });
+      return { active: stdout.trim() === 'active' };
+    } catch {
+      return { active: false };
+    }
+  }
+
+  /** Starts, stops or restarts the user service. `action` is fixed to these three values. */
+  async function localServiceControl({ action }) {
+    if (!['start', 'stop', 'restart'].includes(action)) throw new Error(t('Unknown local pronunciation service action.'));
+    try {
+      await execFileAsync('systemctl', ['--user', action, LOCAL_SERVICE_UNIT], { timeout: 20_000 });
+    } catch (error) {
+      throw new Error(t('Could not {action} the local pronunciation service: {message}', { action, message: error.message }));
+    }
+    return localServiceStatus();
   }
 
   /** The settings page's connection test: asks the local service for its version and languages. */
@@ -615,6 +640,8 @@ function createBackend(ctx, services = {}) {
     'test-voice': testVoice,
     'test-transcription': testTranscription,
     'test-local-assessment': testLocalAssessment,
+    'local-service-status': localServiceStatus,
+    'local-service-control': localServiceControl,
     'local-pronunciation-assessment': localPronunciationAssessment,
     'local-read-check': localReadCheck,
     'pronunciation-hint': pronunciationHint,

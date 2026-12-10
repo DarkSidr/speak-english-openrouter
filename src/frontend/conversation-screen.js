@@ -5,6 +5,7 @@ import { createAnswerPlayer } from './answer-player.js';
 import { blobToWav } from './recorder.js';
 import { toBase64 } from './wav.js';
 import { t } from './i18n.js';
+import { aggregateLocal, localSummaryLine, renderLocalAssessment } from './local-assessment-view.js';
 
 const TAKE_LIMIT_MS = 30_000;
 const HISTORY_TURNS = 10;
@@ -16,6 +17,7 @@ const HISTORY_TURNS = 10;
  */
 export function conversationScreen(app, root, signal) {
   const turns = [];
+  const localEnabled = app.state.settings.localAssessment && app.state.settings.autoLocalAssessment;
   const answers = createAnswerPlayer(signal);
   let busy = false;
   let userPaused = false;
@@ -61,6 +63,9 @@ export function conversationScreen(app, root, signal) {
       box.append(fixes);
     }
     if (turn.tip) box.append(el('p', 'se-muted', turn.tip));
+    if (turn.local) box.append(el('p', 'se-muted', localSummaryLine(turn.local)));
+    else if (turn.localPending) box.append(el('p', 'se-muted', t('Assessing locally…')));
+    else if (turn.localError) box.append(el('p', 'se-muted', t('Local assessment unavailable.')));
     list.append(box);
   }
 
@@ -81,13 +86,16 @@ export function conversationScreen(app, root, signal) {
     error.clear();
     try {
       const { wav } = await blobToWav(blob);
-      const result = await app.call('conversation-reply', { turns: history(), wavBase64: toBase64(wav) });
+      const wavBase64 = toBase64(wav);
+      const result = await app.call('conversation-reply', { turns: history(), wavBase64 });
       if (signal.aborted) return;
       status.textContent = '';
-      turns.push({ role: 'user', text: result.transcript });
+      const userTurn = { role: 'user', text: result.transcript, wavBase64 };
+      turns.push(userTurn);
       turns.push({ role: 'assistant', text: result.reply, audio: result.audio, corrections: result.corrections, tip: result.tip });
       render();
       await playReply(result.audio);
+      if (localEnabled) void assessTurn(userTurn);
     } catch (cause) {
       if (signal.aborted) return;
       status.textContent = '';
@@ -212,6 +220,27 @@ export function conversationScreen(app, root, signal) {
     return recorder.start(TAKE_LIMIT_MS);
   }
 
+  /** Scores one learner turn with OpenPronounce after the reply has been played; the bubble shows a one-line result. */
+  async function assessTurn(turn) {
+    turn.localPending = true;
+    render();
+    try {
+      const { assessment } = await app.call('local-pronunciation-assessment', {
+        text: turn.text,
+        language: app.state.settings.targetLanguage,
+        wavBase64: turn.wavBase64,
+      });
+      if (signal.aborted) return;
+      turn.local = assessment;
+    } catch (cause) {
+      if (signal.aborted) return;
+      turn.localError = cause?.message ?? String(cause);
+    } finally {
+      turn.localPending = false;
+      if (!signal.aborted) render();
+    }
+  }
+
   /** The end screen: how many turns were spoken and the collected corrections. */
   function summary() {
     recorder.cancel();
@@ -223,6 +252,13 @@ export function conversationScreen(app, root, signal) {
     app.ui.button(back, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
     root.append(back, el('h2', 'se-title', t('Conversation finished')));
     root.append(el('p', '', t('You spoke {count} times this conversation.', { count: turns.filter(turn => turn.role === 'user').length })));
+    const local = turns.filter(turn => turn.local).map(turn => turn.local);
+    if (local.length > 0) {
+      root.append(el('p', 'se-label', t('Local pronunciation')));
+      const localBox = el('div');
+      renderLocalAssessment(localBox, aggregateLocal(local));
+      root.append(localBox);
+    }
     if (fixes.length === 0) root.append(el('p', 'se-muted', t('Nothing needed correcting.')));
     else {
       root.append(el('p', 'se-label', t('Phrases that can be improved')));

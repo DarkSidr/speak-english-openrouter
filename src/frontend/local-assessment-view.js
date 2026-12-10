@@ -4,6 +4,49 @@ import { t } from './i18n.js';
 const shown = value => (typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 10) / 10}%` : '—');
 
 /** The phone substitutions that repeat across the flagged words, most frequent first. */
+export function localSummaryLine(assessment) {
+  const errors = Array.isArray(assessment.errors) ? assessment.errors : [];
+  const words = Array.isArray(assessment.words) ? assessment.words : [];
+  const score = typeof assessment.score === 'number' ? `${Math.round(assessment.score * 10) / 10}%` : '—';
+  const flagged = typeof assessment.flagged === 'number' ? assessment.flagged : errors.length;
+  return words.length > 0
+    ? t('Local {score} · {flagged}/{total} words need work', { score, flagged, total: words.length })
+    : t('Local {score} · {flagged} words need work', { score, flagged });
+}
+
+/** One result for a whole conversation: average the turn scores, keep every error and phone pattern. */
+export function aggregateLocal(assessments) {
+  const totals = {};
+  const counts = {};
+  const errors = [];
+  let score = 0;
+  let scored = 0;
+  let reliable = true;
+  for (const assessment of assessments) {
+    if (typeof assessment.score === 'number') { score += assessment.score; scored += 1; }
+    for (const [key, value] of Object.entries(assessment.scores ?? {})) {
+      if (typeof value !== 'number') continue;
+      totals[key] = (totals[key] ?? 0) + value;
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    if (Array.isArray(assessment.errors)) errors.push(...assessment.errors);
+    if (assessment.reliable === false) reliable = false;
+  }
+  const scores = {};
+  for (const [key, total] of Object.entries(totals)) scores[key] = total / counts[key];
+  return {
+    mode: 'read',
+    score: scored > 0 ? score / scored : null,
+    scores,
+    reliable,
+    reasons: [],
+    transcription: '',
+    flagged: errors.length,
+    words: [],
+    errors,
+  };
+}
+
 export function phonePatterns(assessment) {
   const counts = new Map();
   for (const error of Array.isArray(assessment.errors) ? assessment.errors : []) {

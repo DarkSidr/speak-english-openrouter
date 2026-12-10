@@ -89,6 +89,19 @@ test('local phone errors are grouped into repeated patterns', async () => {
   assert.deepEqual(phonePatterns({ errors: [{ phones: [{ expected: 'aɪ', heard: 'aɪ' }] }] }), []);
 });
 
+test('conversation turns are summarised and averaged locally', async () => {
+  const { aggregateLocal, localSummaryLine } = await load('local-assessment-view.js');
+  assert.equal(localSummaryLine({ score: 81.2, flagged: 2, words: [{}, {}, {}, {}] }), 'Local 81.2% · 2/4 words need work');
+  const aggregate = aggregateLocal([
+    { score: 80, scores: { accuracy: 90, fluency: 70 }, errors: [{ word: 'three' }] },
+    { score: 60, scores: { accuracy: 50, fluency: 80 }, errors: [{ word: 'was' }] },
+  ]);
+  assert.equal(aggregate.score, 70);
+  assert.deepEqual(aggregate.scores, { accuracy: 70, fluency: 75 });
+  assert.equal(aggregate.flagged, 2);
+  assert.deepEqual(aggregate.errors.map(item => item.word), ['three', 'was']);
+});
+
 test('the start limit is reading time, rounded up, plus thinking time; punctuation is not read', async () => {
   const { startLimitMs, secondsLeft } = await load('time-limits.js');
   const { readingLength } = await load('languages.js');

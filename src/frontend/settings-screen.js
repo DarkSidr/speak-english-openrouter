@@ -112,17 +112,47 @@ function localSection(env, parent) {
   const toggle = el('input');
   toggle.type = 'checkbox';
   toggleLabel.append(toggle, t('Use OpenPronounce for pronunciation scores'));
+  const autoLabel = el('label', 'se-radio');
+  const auto = el('input');
+  auto.type = 'checkbox';
+  autoLabel.append(auto, t('Assess every speaking take locally without pressing a button'));
   const urlField = el('label', 'se-field');
   const urlInput = el('input', 'se-input');
   urlInput.type = 'url';
   urlInput.placeholder = 'http://127.0.0.1:8765';
   urlField.append(el('span', 'se-label', t('Local service URL')), urlInput);
   const actions = el('div', 'se-actions');
+  const serviceStatus = el('p', 'se-muted');
   const status = el('p', 'se-muted');
-  parent.append(note, toggleLabel, urlField, actions, status);
+  parent.append(note, toggleLabel, autoLabel, urlField, actions, serviceStatus, status);
   const save = patch => env.guarded(async () => env.apply(await env.ctx.call('save-settings', patch)))();
   toggle.addEventListener('change', () => void save({ localAssessment: toggle.checked }));
+  auto.addEventListener('change', () => void save({ autoLocalAssessment: auto.checked }));
   urlInput.addEventListener('change', () => void save({ localAssessmentUrl: urlInput.value.trim() }));
+  const setServiceStatus = active => {
+    serviceStatus.textContent = active ? t('OpenPronounce service: running.') : t('OpenPronounce service: stopped.');
+    startButton.update({ disabled: active });
+    stopButton.update({ disabled: !active });
+  };
+  const refreshServiceStatus = async () => {
+    try {
+      const { active } = await env.ctx.call('local-service-status');
+      if (!env.signal.aborted) setServiceStatus(active);
+    } catch { /* The status line is only a hint; the test button reports real failures. */ }
+  };
+  const control = async action => {
+    status.textContent = action === 'start' ? t('Starting OpenPronounce…') : t('Stopping OpenPronounce…');
+    try {
+      const { active } = await env.ctx.call('local-service-control', { action });
+      if (env.signal.aborted) return;
+      setServiceStatus(active);
+      status.textContent = active ? t('The service is running; the first check may wait for the models to load.') : t('The service is stopped.');
+    } catch (cause) {
+      if (!env.signal.aborted) env.error.show(cause);
+    }
+  };
+  const startButton = env.ui.button(actions, t('Start OpenPronounce'), () => void control('start'), env.signal);
+  const stopButton = env.ui.button(actions, t('Stop OpenPronounce'), () => void control('stop'), env.signal, { variant: 'ghost' });
   env.ui.button(actions, t('Test the local service'), async () => {
     status.textContent = t('Checking the local service…');
     try {
@@ -135,9 +165,11 @@ function localSection(env, parent) {
   }, env.signal);
   const update = state => {
     toggle.checked = state.settings.localAssessment;
+    auto.checked = state.settings.autoLocalAssessment;
     urlInput.value = state.settings.localAssessmentUrl;
   };
   update(env.state());
+  void refreshServiceStatus();
   return update;
 }
 

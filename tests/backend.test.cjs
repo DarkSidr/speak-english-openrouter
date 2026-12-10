@@ -484,6 +484,7 @@ test('local OpenPronounce assessment is refused when off, unsupported, silent, o
   const backend = harness(t);
   await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'en-US', wavBase64 }), /turned off/);
   await assert.rejects(backend.call('test-local-assessment'), /did not answer as expected/);
+  await assert.rejects(backend.call('local-service-control', { action: 'delete' }), /Unknown local pronunciation service action/);
   await backend.call('save-settings', { localAssessment: true });
   await assert.rejects(backend.call('local-pronunciation-assessment', { text: 'Hello.', language: 'ja-JP', wavBase64 }), /supports English/);
   const silent = Buffer.from(makeWav({ seconds: 2 })).toString('base64');
