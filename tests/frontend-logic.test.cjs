@@ -100,6 +100,15 @@ test('conversation turns are summarised and averaged locally', async () => {
   assert.deepEqual(aggregate.scores, { accuracy: 70, fluency: 75 });
   assert.equal(aggregate.flagged, 2);
   assert.deepEqual(aggregate.errors.map(item => item.word), ['three', 'was']);
+
+  const free = aggregateLocal([
+    { mode: 'free', score: 80, scores: { accuracy: 90 }, unclearWords: ['thank'] },
+    { mode: 'free', score: 60, scores: { accuracy: 50 }, unclearWords: ['you', 'thank'] },
+  ]);
+  assert.equal(free.mode, 'free');
+  assert.deepEqual(free.unclearWords, ['thank', 'you']);
+  assert.equal(free.score, 70);
+  assert.equal(localSummaryLine({ mode: 'free', score: 70, unclearWords: ['a', 'b'] }), 'Local 70% · 2 unclear words');
 });
 
 test('the start limit is reading time, rounded up, plus thinking time; punctuation is not read', async () => {

@@ -701,3 +701,22 @@ UI showed much more. The plugin result now carries the same useful structure:
   transcription and unclear words (no word grid or reference phones).
 - Tests: the free-speech operation sends `text: ""` and returns the assessment.
   `npm test` is 275 on Node 26.
+
+## Unreleased: free conversation is scored as free speech
+
+The conversation screen passed each turn's ASR transcript to the local service as
+the reference text. A transcript is only what the recogniser heard, not what the
+learner meant, so OpenPronounce compared the audio with a possibly wrong text:
+words appeared as "not said", it invented phones worth working on, and the turn
+was marked unreliable ("the recording did not match the text"). The finish screen
+then merged errors from different turns into one list.
+
+- Conversation turns now call `local-free-assessment` (empty reference text),
+  which is the mode OpenPronounce provides for spontaneous speech.
+- The per-turn line is `Local {score}% · N unclear words`; the finish summary is
+  a free-speech aggregate with average scores and deduplicated unclear words.
+  There are no expected/heard phone errors without a reference, and no
+  "did not match the text" warning for a normal take.
+- Read-aloud, Shadowing, Recall, Review and Respond still use read mode with the
+  sentence as reference where one exists; Respond uses free speech.
+- Tests cover the free aggregate and summary line. `npm test` is 275 on Node 26.
