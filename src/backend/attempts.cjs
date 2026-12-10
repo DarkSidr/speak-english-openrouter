@@ -21,13 +21,13 @@ const studyDayOf = timestamp => scheduler.studyDay(timestamp, DAY_START_HOUR);
 
 function durationOrNull(value) {
   if (value === undefined || value === null) return null;
-  if (!Number.isFinite(value) || value < 0 || value > MAX_DURATION_MS) throw new Error(t('用时不对。'));
+  if (!Number.isFinite(value) || value < 0 || value > MAX_DURATION_MS) throw new Error(t('The duration is not valid.'));
   return Math.round(value);
 }
 
 /** Log entries are created under an id the client picks, so that parts arriving separately land on the same entry. */
 function requireAttemptId(attemptId) {
-  if (typeof attemptId !== 'string' || !UUID.test(attemptId)) throw new Error(t('练习记录编号无效。'));
+  if (typeof attemptId !== 'string' || !UUID.test(attemptId)) throw new Error(t('The practice record id is not valid.'));
 }
 
 /**
@@ -49,11 +49,11 @@ function problemWords(comparison) {
  */
 function attemptFor(state, { attemptId, sentenceId, kind, now }) {
   requireAttemptId(attemptId);
-  if (!ATTEMPT_KINDS.includes(kind)) throw new Error(t('不认识的练习类型。'));
+  if (!ATTEMPT_KINDS.includes(kind)) throw new Error(t('Unknown kind of practice.'));
   requireSentence(state, sentenceId);
   const existing = state.attempts.find(attempt => attempt.id === attemptId);
   if (existing) {
-    if (existing.sentenceId !== sentenceId || existing.kind !== kind) throw new Error(t('这个练习记录编号已经用在别处了。'));
+    if (existing.sentenceId !== sentenceId || existing.kind !== kind) throw new Error(t('This practice record id is already used elsewhere.'));
     return existing;
   }
   const attempt = {
@@ -88,11 +88,11 @@ function recallStatus(state, sentence, now) {
  * A miss schedules nothing: the sentence comes back for recall tomorrow.
  */
 function judgeRecall(state, { attemptId, sentenceId, said, responseMs, speakMs, now }) {
-  if (typeof said !== 'boolean') throw new Error(t('请选择说出来了还是没说出来。'));
+  if (typeof said !== 'boolean') throw new Error(t('Choose whether you said it or missed it.'));
   const sentence = requireSentence(state, sentenceId);
   const status = recallStatus(state, sentence, now);
-  if (status === 'scheduled') throw new Error(t('这一句已经在复习里了。'));
-  if (status === 'tomorrow') throw new Error(t('这一句今天已经试过了，明天再试。'));
+  if (status === 'scheduled') throw new Error(t('This sentence is already in review.'));
+  if (status === 'tomorrow') throw new Error(t('You have already tried this sentence today. Try again tomorrow.'));
   const attempt = attemptFor(state, { attemptId, sentenceId, kind: 'recall', now });
   attempt.said = said;
   attempt.responseMs = durationOrNull(responseMs);

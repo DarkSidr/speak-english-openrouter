@@ -7,12 +7,12 @@ import { t } from './i18n.js';
  * microphone is released when recording stops or `signal` aborts.
  */
 export async function startRecording(signal) {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('这个环境不能使用麦克风。'));
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(t('The microphone is not available here.'));
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (error) {
-    throw new Error(error?.name === 'NotAllowedError' ? t('没有麦克风权限，请在系统设置里允许本应用使用麦克风。') : t('打不开麦克风：{reason}', { reason: error?.message ?? error }));
+    throw new Error(error?.name === 'NotAllowedError' ? t('No microphone permission. Allow this app to use the microphone in System Settings.') : t('Could not open the microphone: {reason}', { reason: error?.message ?? error }));
   }
   const recorder = new MediaRecorder(stream);
   const chunks = [];

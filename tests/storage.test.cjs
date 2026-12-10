@@ -18,9 +18,9 @@ function temporaryDirectory(t) {
 
 test('a new store starts empty with the agreed defaults', t => {
   const state = openStore(temporaryDirectory(t)).get();
-  assert.deepEqual({ ...state, settings: undefined }, { version: 3, revision: 0, settings: undefined, passages: {}, sentences: {}, attempts: [] });
+  assert.deepEqual({ ...state, settings: undefined }, { version: 3, revision: 0, settings: undefined, passages: {}, sentences: {}, attempts: [], readChecks: [] });
   assert.deepEqual(state.settings, {
-    language: 'zh', nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
+    nativeLanguage: 'ru-RU', targetLanguage: 'en-US', languagesConfirmed: false,
     modelOverride: null, ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '', feedbackModel: '',
     retention: 0.95, dailyReviewLimit: 50, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
     handsFree: false, vadSilenceMs: 2000, vadMinSpeechMs: 300, vadSensitivity: 'medium', vadMaxMs: 120000, vadPreRollMs: 300, autoFeedback: false,
@@ -64,7 +64,7 @@ test('a damaged or unknown store file is refused and left as it is', t => {
   for (const content of contents) {
     const directory = temporaryDirectory(t);
     fs.writeFileSync(path.join(directory, 'store.json'), content);
-    assert.throws(() => openStore(directory), /损坏或版本不支持/, content);
+    assert.throws(() => openStore(directory), /damaged or of an unsupported version/, content);
     assert.equal(fs.readFileSync(path.join(directory, 'store.json'), 'utf8'), content);
     assert.deepEqual(fs.readdirSync(directory), ['store.json'], content);
   }
@@ -102,7 +102,8 @@ const VERSION_1 = {
 const UPGRADED = {
   version: 3,
   revision: 7,
-  settings: { ...defaultSettings(), nativeLanguage: 'zh-CN', targetLanguage: 'en-US', language: 'en', dailyReviewLimit: 30, readingSpeed: 7 },
+  readChecks: [],
+  settings: { ...defaultSettings(), nativeLanguage: 'zh-CN', targetLanguage: 'en-US', dailyReviewLimit: 30, readingSpeed: 7 },
   passages: {
     p1: {
       id: 'p1', createdAt: 1000, register: 'formal', version: 'sentences', source: '这事挺难，但我做成了。我昨天想把整件事告诉他，但一直没机会。', sentenceIds: ['s1', 's2'],
@@ -188,7 +189,7 @@ test('store.v1.json is written once and never overwritten by a later open', t =>
 const VERSION_2 = {
   version: 2, revision: 3,
   settings: {
-    language: 'en', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', languagesConfirmed: true,
+    nativeLanguage: 'zh-CN', targetLanguage: 'en-US', languagesConfirmed: true,
     modelOverride: null, ttsModel: 'eleven_v4', ttsVoice: 'cgSgspJ2msm6clMCkdW9', questionVoice: 'cjVigY5qzO86Huf0OWal', azureRegion: 'swedencentral',
     retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3, startAllowanceSeconds: 3, speakingTimeFactor: 2, explainAfterFailures: 3, cefrLevel: 'B1',
   },
@@ -204,12 +205,12 @@ test('a version 2 store is upgraded: Azure and ElevenLabs settings are dropped, 
   assert.equal(state.version, 3);
   assert.deepEqual(state.settings, {
     ...defaultSettings(),
-    language: 'en', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', languagesConfirmed: true,
+    nativeLanguage: 'zh-CN', targetLanguage: 'en-US', languagesConfirmed: true,
     ttsModel: '', ttsVoice: '', questionVoice: '', sttModel: '',
     retention: 0.9, dailyReviewLimit: 20, readingSpeed: 3,
   });
   assert.deepEqual(state.attempts[0].scores, { overall: 91 }, 'the historical Azure score is kept as data');
-  store.change(next => { next.settings.language = 'zh'; });
+  store.change(next => { next.settings.dailyReviewLimit = 25; });
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).version, 3);
   assert.ok(fs.readFileSync(backup, 'utf8').includes('eleven_v4'), 'the version 2 text is kept');
 });
@@ -217,7 +218,7 @@ test('a version 2 store is upgraded: Azure and ElevenLabs settings are dropped, 
 test('a store of a version this release does not know is refused, not upgraded', t => {
   for (const version of [99, 0, 4]) {
     const { directory, text, file } = directoryWithStore(t, { ...VERSION_1, version });
-    assert.throws(() => openStore(directory), /损坏或版本不支持/, `version ${version}`);
+    assert.throws(() => openStore(directory), /damaged or of an unsupported version/, `version ${version}`);
     assert.equal(fs.readFileSync(file, 'utf8'), text);
     assert.deepEqual(fs.readdirSync(directory), ['store.json'], `version ${version}`);
   }
@@ -229,18 +230,18 @@ test('settings patches are validated field by field', () => {
   assert.deepEqual(applySettingsPatch(current, { modelOverride: { provider: 'p', id: 'm', extra: 1 } }).modelOverride, { provider: 'p', id: 'm' });
   assert.deepEqual(current, defaultSettings(), 'the input is not mutated');
   const refused = [
-    [{ retention: 1 }, /保持率/], [{ retention: '0.9' }, /保持率/], [{ dailyReviewLimit: 0 }, /上限/], [{ dailyReviewLimit: 2.5 }, /上限/],
-    [{ ttsModel: 'eleven_v9' }, /语音模型/], [{ ttsModel: 'a/b/c' }, /语音模型/], [{ ttsVoice: 'bad\nvoice' }, /声音/],
-    [{ questionVoice: 'bad\nvoice' }, /问句的声音/], [{ sttModel: 'nope' }, /转写模型/], [{ azureRegion: 'swedencentral' }, /不支持的设置项/],
-    [{ speakingTimeFactor: 0.5 }, /说话时限/],
-    [{ readingSpeed: 0 }, /读题速度应在 1 到 20 之间/], [{ readingSpeed: 20.5 }, /读题速度/], [{ readingSpeed: '5' }, /读题速度/],
-    [{ readingCharsPerSecond: 5 }, /不支持的设置项：readingCharsPerSecond/], [{ languagesConfirmed: 'yes' }, /格式/],
-    [{ startAllowanceSeconds: -1 }, /思考时间/], [{ explainAfterFailures: 0 }, /讲解/], [{ modelOverride: { provider: 'p' } }, /翻译模型/],
-    [{ handsFree: 'yes' }, /格式/], [{ vadSilenceMs: 400 }, /静音时长/], [{ vadSilenceMs: 5000.5 }, /静音时长/],
-    [{ vadMinSpeechMs: 99 }, /最短语音/], [{ vadSensitivity: 'max' }, /灵敏度/], [{ vadMaxMs: 9000 }, /最长录音/],
-    [{ vadMaxMs: 400000 }, /最长录音/], [{ vadPreRollMs: -1 }, /预录缓冲/], [{ vadPreRollMs: 2001 }, /预录缓冲/],
-    [{ autoFeedback: 'yes' }, /格式/],
-    [{ dayStart: 3 }, /不支持的设置项/], [null, /格式/], [[], /格式/],
+    [{ retention: 1 }, /retention/], [{ retention: '0.9' }, /retention/], [{ dailyReviewLimit: 0 }, /limit/], [{ dailyReviewLimit: 2.5 }, /limit/],
+    [{ ttsModel: 'eleven_v9' }, /speech model/], [{ ttsModel: 'a/b/c' }, /speech model/], [{ ttsVoice: 'bad\nvoice' }, /voice/],
+    [{ questionVoice: 'bad\nvoice' }, /question voice/], [{ sttModel: 'nope' }, /transcription model/], [{ azureRegion: 'swedencentral' }, /Unsupported setting/],
+    [{ speakingTimeFactor: 0.5 }, /speaking limit/],
+    [{ readingSpeed: 0 }, /reading speed must be between 1 and 20/], [{ readingSpeed: 20.5 }, /reading speed/], [{ readingSpeed: '5' }, /reading speed/],
+    [{ readingCharsPerSecond: 5 }, /Unsupported setting: readingCharsPerSecond/], [{ languagesConfirmed: 'yes' }, /format/],
+    [{ startAllowanceSeconds: -1 }, /thinking time/], [{ explainAfterFailures: 0 }, /explanation/], [{ modelOverride: { provider: 'p' } }, /model is not valid/],
+    [{ handsFree: 'yes' }, /format/], [{ vadSilenceMs: 400 }, /silence duration/], [{ vadSilenceMs: 5000.5 }, /silence duration/],
+    [{ vadMinSpeechMs: 99 }, /minimum speech/], [{ vadSensitivity: 'max' }, /sensitivity/], [{ vadMaxMs: 9000 }, /maximum recording/],
+    [{ vadMaxMs: 400000 }, /maximum recording/], [{ vadPreRollMs: -1 }, /pre-roll buffer/], [{ vadPreRollMs: 2001 }, /pre-roll buffer/],
+    [{ autoFeedback: 'yes' }, /format/],
+    [{ dayStart: 3 }, /Unsupported setting/], [null, /format/], [[], /format/],
   ];
   for (const [patch, expected] of refused) assert.throws(() => applySettingsPatch(current, patch), expected, JSON.stringify(patch));
 });
@@ -274,7 +275,7 @@ test('either practice language can be set to any supported language', () => {
 test('a language this plugin does not support is refused', () => {
   const current = defaultSettings();
   for (const code of ['xx-XX', 'ja', 'en-us', 'Japanese', 'toString', '', null, 5]) {
-    for (const key of ['nativeLanguage', 'targetLanguage']) assert.throws(() => applySettingsPatch(current, { [key]: code }), /不支持这种语言/, `${key}: ${code}`);
+    for (const key of ['nativeLanguage', 'targetLanguage']) assert.throws(() => applySettingsPatch(current, { [key]: code }), /language is not supported/, `${key}: ${code}`);
   }
 });
 
@@ -294,13 +295,13 @@ test('picking the language the other side has swaps the two', () => {
 
 test('setting both languages to one new language in the same patch is refused', () => {
   for (const code of ['ja-JP', 'de-DE']) {
-    assert.throws(() => applySettingsPatch(defaultSettings(), { nativeLanguage: code, targetLanguage: code }), /母语和学习语言不能相同/, code);
+    assert.throws(() => applySettingsPatch(defaultSettings(), { nativeLanguage: code, targetLanguage: code }), /must be different/, code);
   }
 });
 
 test('setting both languages to a language one side already has is refused too, not turned into a swap', () => {
   for (const code of ['zh-CN', 'en-US']) {
-    assert.throws(() => applySettingsPatch(pair('zh-CN', 'en-US'), { nativeLanguage: code, targetLanguage: code }), /母语和学习语言不能相同/, code);
+    assert.throws(() => applySettingsPatch(pair('zh-CN', 'en-US'), { nativeLanguage: code, targetLanguage: code }), /must be different/, code);
   }
 });
 
@@ -367,9 +368,9 @@ test('the OpenRouter key is stored owner-only and only its presence is reported'
 
 test('secrets refuse unknown names and unusable values', t => {
   const secrets = openSecrets(temporaryDirectory(t));
-  assert.throws(() => secrets.set('__proto__', 'x'), /不认识/);
-  assert.throws(() => secrets.get('other'), /不认识/);
-  for (const value of ['', '   ', 'two words', 'line\nbreak', 'x'.repeat(301), 42]) assert.throws(() => secrets.set('openRouterKey', value), /密钥/, String(value).slice(0, 12));
+  assert.throws(() => secrets.set('__proto__', 'x'), /Unknown/);
+  assert.throws(() => secrets.get('other'), /Unknown/);
+  for (const value of ['', '   ', 'two words', 'line\nbreak', 'x'.repeat(301), 42]) assert.throws(() => secrets.set('openRouterKey', value), /key/, String(value).slice(0, 12));
 });
 
 test('audio files are stored by sentence id, in the stored mime, and ids cannot escape the folder', t => {
@@ -385,6 +386,6 @@ test('audio files are stored by sentence id, in the stored mime, and ids cannot 
   audio.remove(id);
   audio.remove(id);
   assert.deepEqual(fs.readdirSync(path.join(directory, 'audio')), []);
-  assert.throws(() => audio.write(id, new Uint8Array(1), 'audio/pcm'), /音频格式/);
-  for (const bad of ['../secrets', 'a/b', '', undefined, `${id}/..`]) assert.throws(() => audio.write(bad, new Uint8Array(1)), /句子编号无效/);
+  assert.throws(() => audio.write(id, new Uint8Array(1), 'audio/pcm'), /audio format/);
+  for (const bad of ['../secrets', 'a/b', '', undefined, `${id}/..`]) assert.throws(() => audio.write(bad, new Uint8Array(1)), /sentence id is not valid/);
 });

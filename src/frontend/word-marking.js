@@ -25,8 +25,8 @@ export function markWords(comparison) {
 
 /** The transcript match in one line: a word-match percentage and WER, never a pronunciation score. */
 export function matchLine(comparison) {
-  if (comparison?.wer === null || comparison?.wer === undefined || !(comparison.wordCount > 0)) return t('没有可比的文本。');
+  if (comparison?.wer === null || comparison?.wer === undefined || !(comparison.wordCount > 0)) return t('There is no text to compare.');
   const percent = Math.round((comparison.matchRate ?? 0) * 100);
   const wer = Math.round(comparison.wer * 100) / 100;
-  return t('转写词匹配 {percent}% · 差异率 WER {wer}（{same}/{total} 个词对上）', { percent, wer, same: comparison.counts?.same ?? 0, total: comparison.wordCount });
+  return t('Transcript word match {percent}% · WER {wer} ({same}/{total} words matched)', { percent, wer, same: comparison.counts?.same ?? 0, total: comparison.wordCount });
 }

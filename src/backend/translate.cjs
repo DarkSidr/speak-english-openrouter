@@ -11,8 +11,8 @@ const REPLY_MAX_TOKENS = 4000;
 
 function requirePassage(source) {
   const text = typeof source === 'string' ? source.trim() : '';
-  if (text === '') throw new Error(t('请先写下想说的话。'));
-  if (text.length > PASSAGE_MAX_CHARS) throw new Error(t('这段话超过 {max} 字了，请分成几段录入。', { max: PASSAGE_MAX_CHARS }));
+  if (text === '') throw new Error(t('Write down what you want to say first.'));
+  if (text.length > PASSAGE_MAX_CHARS) throw new Error(t('This passage is longer than {max} characters. Enter it as several passages.', { max: PASSAGE_MAX_CHARS }));
   return text;
 }
 
@@ -20,9 +20,9 @@ function requirePassage(source) {
 async function resolveModel(inference, settings) {
   const catalog = await inference.catalog();
   const pin = settings.modelOverride ? { model: settings.modelOverride } : catalog.slots?.cheap;
-  if (!pin?.model) throw new Error(t('还没有可用的模型。请在应用设置里配置 cheap 档模型，或在本插件的设置里指定翻译模型。'));
+  if (!pin?.model) throw new Error(t('No model is available. Configure the cheap slot in the app\'s settings, or choose a model in this plugin\'s settings.'));
   const known = catalog.models.some(model => model.provider === pin.model.provider && model.id === pin.model.id);
-  if (!known) throw new Error(t('选定的翻译模型现在不可用，请在设置里换一个。'));
+  if (!known) throw new Error(t('The chosen model is not available right now. Choose another one in settings.'));
   return { provider: pin.model.provider, id: pin.model.id, ...(pin.thinkingLevel ? { thinkingLevel: pin.thinkingLevel } : {}) };
 }
 
@@ -44,7 +44,7 @@ async function translatePassage({ inference, settings, register, text, signal })
     options: { maxTokens: REPLY_MAX_TOKENS },
     signal,
   });
-  const { versions } = parseTranslation(replyText(message, t('翻译')), register, replyKeys(nativeLanguage, targetLanguage));
+  const { versions } = parseTranslation(replyText(message, t('The translation')), register, replyKeys(nativeLanguage, targetLanguage));
   return { nativeLanguage, targetLanguage, versions };
 }
 

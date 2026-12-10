@@ -14,7 +14,7 @@ const DEFAULT_MIME = 'audio/mpeg';
 
 function extensionFor(mime) {
   const extension = EXTENSIONS[typeof mime === 'string' ? mime.toLowerCase() : ''] ?? null;
-  if (!extension) throw new Error(t('不支持这种音频格式。'));
+  if (!extension) throw new Error(t('This audio format is not supported.'));
   return extension;
 }
 
@@ -27,15 +27,15 @@ function openAudioFiles(directory) {
   const folder = path.join(directory, 'audio');
   const readings = path.join(directory, 'readings');
   const readingFile = (passageId, slot) => {
-    if (typeof passageId !== 'string' || !UUID.test(passageId)) throw new Error(t('段落编号无效。'));
-    if (!READING_SLOTS.includes(slot)) throw new Error(t('录音位置无效。'));
+    if (typeof passageId !== 'string' || !UUID.test(passageId)) throw new Error(t('The passage id is not valid.'));
+    if (!READING_SLOTS.includes(slot)) throw new Error(t('The recording slot is not valid.'));
     return path.join(readings, `${passageId}.${slot}`);
   };
   const removeFile = file => {
     try { fs.unlinkSync(file); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   };
   const fileFor = (sentenceId, mime) => {
-    if (typeof sentenceId !== 'string' || !UUID.test(sentenceId)) throw new Error(t('句子编号无效。'));
+    if (typeof sentenceId !== 'string' || !UUID.test(sentenceId)) throw new Error(t('The sentence id is not valid.'));
     return path.join(folder, `${sentenceId}.${extensionFor(mime)}`);
   };
   return {
@@ -47,7 +47,7 @@ function openAudioFiles(directory) {
     read(sentenceId, mime = DEFAULT_MIME) { return new Uint8Array(fs.readFileSync(fileFor(sentenceId, mime))); },
     /** Removes either format for the sentence: the stored mime may have changed. */
     remove(sentenceId) {
-      if (typeof sentenceId !== 'string' || !UUID.test(sentenceId)) throw new Error(t('句子编号无效。'));
+      if (typeof sentenceId !== 'string' || !UUID.test(sentenceId)) throw new Error(t('The sentence id is not valid.'));
       for (const extension of new Set(Object.values(EXTENSIONS))) removeFile(path.join(folder, `${sentenceId}.${extension}`));
     },
     writeReading(passageId, slot, bytes) {

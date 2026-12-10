@@ -50,15 +50,15 @@ function reviewSummary(state, now) {
  * again from short intervals. `timedOut` marks a miss where the learner never started speaking.
  */
 function judgeReview(state, { attemptId, sentenceId, said, timedOut, responseMs, speakMs, now }) {
-  if (typeof said !== 'boolean') throw new Error(t('请选择说出来了还是没说出来。'));
-  if (timedOut !== undefined && typeof timedOut !== 'boolean') throw new Error(t('超时标记不对。'));
-  if (said && timedOut) throw new Error(t('超时的句子不能记为说出来了。'));
+  if (typeof said !== 'boolean') throw new Error(t('Choose whether you said it or missed it.'));
+  if (timedOut !== undefined && typeof timedOut !== 'boolean') throw new Error(t('The timed-out flag is not valid.'));
+  if (said && timedOut) throw new Error(t('A sentence that timed out cannot be recorded as said.'));
   const sentence = requireSentence(state, sentenceId);
-  if (!sentence.schedule) throw new Error(t('这一句还没有进入复习，请先在段落里试背。'));
-  if (!scheduler.isDue(sentence.schedule, now, DAY_START_HOUR)) throw new Error(t('这一句现在还没到复习时间。'));
-  if (reviewsDoneToday(state, now) >= state.settings.dailyReviewLimit) throw new Error(t('今天的复习已经到每日上限了，明天继续。'));
+  if (!sentence.schedule) throw new Error(t('This sentence is not in review yet. Recall it from its passage first.'));
+  if (!scheduler.isDue(sentence.schedule, now, DAY_START_HOUR)) throw new Error(t('This sentence is not due yet.'));
+  if (reviewsDoneToday(state, now) >= state.settings.dailyReviewLimit) throw new Error(t('Today\'s reviews have reached the daily limit. Continue tomorrow.'));
   const attempt = attemptFor(state, { attemptId, sentenceId, kind: 'review', now });
-  if (attempt.said !== null) throw new Error(t('这次复习已经记过结果了。'));
+  if (attempt.said !== null) throw new Error(t('The result of this review is already recorded.'));
   attempt.said = said;
   attempt.timedOut = Boolean(timedOut);
   attempt.responseMs = durationOrNull(responseMs);

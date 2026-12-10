@@ -110,7 +110,7 @@ export function slowToggle(parent) {
   const label = el('label', 'se-radio');
   const input = el('input');
   input.type = 'checkbox';
-  label.append(input, t('放慢（{rate} 倍）', { rate: SLOW_RATE }));
+  label.append(input, t('Slow down ({rate}×)', { rate: SLOW_RATE }));
   parent.append(label);
   return () => (input.checked ? SLOW_RATE : 1);
 }

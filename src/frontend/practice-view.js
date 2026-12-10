@@ -13,9 +13,10 @@ import { diagnoseScreen } from './diagnose-screen.js';
 import { gapsScreen } from './gaps-screen.js';
 import { consolidateScreen } from './consolidate-screen.js';
 import { conversationScreen } from './conversation-screen.js';
-import { onLanguageChange, setLanguage, t } from './i18n.js';
+import { readCheckScreen } from './read-check-screen.js';
+import { t } from './i18n.js';
 
-const SCREENS = { home: homeScreen, intake: intakeScreen, passage: passageScreen, shadow: shadowScreen, reading: readingScreen, recall: recallScreen, review: reviewScreen, listen: listenOnceScreen, respond: respondScreen, diagnose: diagnoseScreen, gaps: gapsScreen, consolidate: consolidateScreen , conversation: conversationScreen };
+const SCREENS = { home: homeScreen, intake: intakeScreen, passage: passageScreen, shadow: shadowScreen, reading: readingScreen, recall: recallScreen, review: reviewScreen, listen: listenOnceScreen, respond: respondScreen, diagnose: diagnoseScreen, gaps: gapsScreen, consolidate: consolidateScreen , conversation: conversationScreen, readcheck: readCheckScreen };
 
 /**
  * The daily-practice view. It shows one screen at a time; each screen gets its
@@ -41,11 +42,10 @@ export function mountPractice(ctx, container, hostSignal) {
     keys,
     call: (operation, input) => ctx.call(operation, input),
     get state() { return state; },
-    /** Keeps the newest state the backend has returned, and follows its interface language. */
+    /** Keeps the newest state the backend has returned. */
     setState(next) {
       if (!next || (state && next.revision < state.revision)) return;
       state = next;
-      setLanguage(state.settings.language);
     },
     go(screen) {
       current = screen;
@@ -56,10 +56,7 @@ export function mountPractice(ctx, container, hostSignal) {
     },
   };
 
-  // The language is changed on the settings page, which can be open over this view: redraw the screen in the new language.
-  onLanguageChange(() => { if (current) app.go(current); }, scope.signal);
-
-  stage.append(el('p', 'se-muted', t('正在加载…')));
+  stage.append(el('p', 'se-muted', t('Loading…')));
   ctx.call('get-state').then(loaded => {
     if (scope.signal.aborted) return;
     app.setState(loaded);

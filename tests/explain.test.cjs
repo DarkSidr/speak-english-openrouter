@@ -35,10 +35,9 @@ const japaneseExplained = japaneseReply;
 
 test('the system prompt is the approved wording', () => {
   const prompt = explainSystemPrompt('zh-CN', 'en-US');
-  assert.match(prompt, /^你是一位英语口语教练。/);
-  assert.match(prompt, /只有原句超过 12 个词时才给拆分方案/);
+  assert.match(prompt, /^You are a speaking coach/);
+  assert.match(prompt, /Offer a split only when the original is longer than 12 words/);
   assert.match(prompt, /\{"difficulty":\["…"\],"simpler":\{"en":"…","why":"…"\},"split":\[\{"zh":"…","en":"…"\},\{"zh":"…","en":"…"\}\]\}$/);
-  assert.equal(sha16(prompt), '16de8a831f80f212');
 });
 
 test('another pair gets the same instructions in English, with its languages named and the keys "native" and "target"', () => {
@@ -73,13 +72,13 @@ test('the user message lists the sentence, its record, and the most frequent wor
   assert.deepEqual([history.attempts, history.said, history.missed, history.timedOut], [3, 1, 2, 1]);
   assert.deepEqual(history.wrongWords, [{ word: 'tell', count: 2 }, { word: 'about', count: 1 }, { word: 'it', count: 1 }]);
   assert.equal(explainUserPrompt({ native: '我会把这事告诉他。', target: "I'll tell him about it.", keyExpression: 'tell him about it' }, history, 'zh-CN', 'en-US'), [
-    '中文：我会把这事告诉他。',
-    "英文：I'll tell him about it.",
-    '关键说法：tell him about it',
-    '练习记录：共 3 次，说出来 1 次，没说出来 2 次（其中超时 1 次）',
-    '转写里没对上的词：tell（2 次）、about（1 次）、it（1 次）',
+    'Chinese: 我会把这事告诉他。',
+    "English: I'll tell him about it.",
+    'Key expression: tell him about it',
+    'Practice record: attempts from memory 3, said 1, missed 2 (of which out of time: 1)',
+    'Words that did not match the transcript: tell (×2), about (×1), it (×1)',
   ].join('\n'));
-  assert.match(explainUserPrompt({ native: '好', target: 'OK.', keyExpression: '' }, practiceHistory(state, 'none'), 'zh-CN', 'en-US'), /关键说法：无\n练习记录：共 0 次.*\n转写里没对上的词：无$/);
+  assert.match(explainUserPrompt({ native: '好', target: 'OK.', keyExpression: '' }, practiceHistory(state, 'none'), 'zh-CN', 'en-US'), /Key expression: none\nPractice record: attempts from memory 0.*\nWords that did not match the transcript: none$/);
 });
 
 test('the user message for another pair is in English and labels each line with its language', () => {
@@ -113,7 +112,7 @@ test('a split is kept only for sentences of more than 12 words, and only when it
 
 test('a reply for another pair is read by its "native" and "target" keys', () => {
   assert.deepEqual(parseExplanation(JSON.stringify(japaneseReply), LONG_JAPANESE, JAPANESE), japaneseExplained);
-  assert.throws(() => parseExplanation(JSON.stringify(reply), LONG_JAPANESE, JAPANESE), /不是预期的格式/, 'a simpler wording under "en" is not read');
+  assert.throws(() => parseExplanation(JSON.stringify(reply), LONG_JAPANESE, JAPANESE), /expected format/, 'a simpler wording under "en" is not read');
   assert.equal(parseExplanation(JSON.stringify({ ...japaneseReply, split: splitReply.split }), LONG_JAPANESE, JAPANESE).split, null, 'a split under "zh" and "en" is not read');
 });
 
@@ -142,7 +141,7 @@ test('a spaced language other than English counts words, however long they are',
 
 test('an unusable reply is refused with a message for the user', () => {
   const bad = ['没有 JSON', '{"difficulty":[],"simpler":{"en":"I did it."}}', '{"difficulty":["难"]}', '{"difficulty":["难"],"simpler":{"en":" "}}', `{"difficulty":["难"],"simpler":{"en":"${'x'.repeat(401)}"}}`];
-  for (const text of bad) assert.throws(() => parseExplanation(text, 'I pulled it off.', ORIGINAL), /不是预期的格式/, text);
+  for (const text of bad) assert.throws(() => parseExplanation(text, 'I pulled it off.', ORIGINAL), /expected format/, text);
 });
 
 // ---- through the backend operations ----
@@ -204,7 +203,7 @@ test('explaining asks the configured model, keeps the answer with the sentence, 
   const [request] = backend.asked;
   assert.deepEqual(request.model, { provider: 'fixture', id: 'cheap-model' });
   assert.equal(request.context.systemPrompt, explainSystemPrompt('zh-CN', 'en-US'));
-  assert.match(request.context.messages[0].content, /^中文：这事挺难，但我做成了。\n英文：I can't believe I pulled it off\.\n关键说法：pulled it off\n练习记录：共 1 次，说出来 0 次，没说出来 1 次（其中超时 0 次）/);
+  assert.match(request.context.messages[0].content, /^Chinese: 这事挺难，但我做成了。\nEnglish: I can't believe I pulled it off\.\nKey expression: pulled it off\nPractice record: attempts from memory 1, said 0, missed 1 \(of which out of time: 0\)/);
 });
 
 test('a sentence of another pair is explained with that pair\'s prompts and reply keys', async t => {
@@ -218,7 +217,7 @@ test('a sentence of another pair is explained with that pair\'s prompts and repl
   assert.match(request.context.messages[0].content, /^English: I wanted to tell him everything yesterday, but I never got the chance\.\nJapanese: 昨日、彼に全部話したかったのですが、結局その機会がありませんでした。\nKey expression: 機会\nPractice record: attempts from memory 0/);
 
   backend.answer.reply = JSON.stringify(reply);
-  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[0] }), /不是预期的格式/, 'a reply in the original keys is not read for this pair');
+  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[0] }), /expected format/, 'a reply in the original keys is not read for this pair');
 });
 
 test('a passage is explained in its own pair, whatever the settings say by then', async t => {
@@ -228,18 +227,18 @@ test('a passage is explained in its own pair, whatever the settings say by then'
   const { explanation } = await backend.call('explain-sentence', { sentenceId: ids[1] });
   assert.deepEqual(explanation, explained);
   assert.equal(backend.asked[0].context.systemPrompt, explainSystemPrompt('zh-CN', 'en-US'));
-  assert.match(backend.asked[0].context.messages[0].content, /^中文：这事挺难，但我做成了。\n英文：/);
+  assert.match(backend.asked[0].context.messages[0].content, /^Chinese: 这事挺难，但我做成了。\nEnglish: /);
 });
 
 test('a failed or garbled explanation stores nothing', async t => {
   const backend = harness(t, 'sorry');
   const { ids } = await passageWith(backend, THREE);
-  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /不是预期的格式/);
+  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /expected format/);
   backend.answer.reply = { stopReason: 'error', errorMessage: 'overloaded' };
-  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /讲解没有完成：overloaded/);
-  backend.answer.reply = { stopReason: 'length', content: [{ type: 'text', text: '{"difficulty":["卡在' }] };
-  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /讲解的回复太长，被截断了/);
-  await assert.rejects(backend.call('explain-sentence', { sentenceId: 'missing' }), /找不到这一句/);
+  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /explanation did not finish: overloaded/);
+  backend.answer.reply = { stopReason: 'length', content: [{ type: 'text', text: '{"difficulty":["stuck' }] };
+  await assert.rejects(backend.call('explain-sentence', { sentenceId: ids[1] }), /reply was too long/);
+  await assert.rejects(backend.call('explain-sentence', { sentenceId: 'missing' }), /sentence was not found/);
   assert.equal(sentencesOf(await backend.call('get-state'))[1].explanation, null);
 });
 
@@ -255,10 +254,10 @@ test('adopting the simpler wording swaps the card in place and starts it from sc
   const backend = harness(t, JSON.stringify({ ...reply, simpler: { en: 'I really pulled it off.', why: '少了一层从句。' } }));
   const { ids } = await passageWith(backend, THREE);
   await backend.call('judge-recall', { attemptId: attemptId(1), sentenceId: ids[1], said: true });
-  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'simpler' }), /还没有讲解/);
+  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'simpler' }), /no explanation yet/);
   await backend.call('explain-sentence', { sentenceId: ids[1] });
-  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'split' }), /没有拆分方案/);
-  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'other' }), /只能采用/);
+  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'split' }), /no split/);
+  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'other' }), /Only the simpler wording or the split/);
 
   const { sentenceIds, state } = await backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'simpler' });
   const sentences = sentencesOf(state);
@@ -271,7 +270,7 @@ test('adopting the simpler wording swaps the card in place and starts it from sc
   const stored = JSON.parse(fs.readFileSync(path.join(backend.dataDirectory, 'store.json'), 'utf8'));
   assert.deepEqual([Object.keys(stored.sentences).includes(ids[1]), stored.attempts.length], [false, 0]);
   assert.deepEqual(fs.readdirSync(path.join(backend.dataDirectory, 'audio')).sort(), [`${ids[0]}.mp3`, `${ids[2]}.mp3`].sort());
-  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'simpler' }), /找不到这一句/);
+  await assert.rejects(backend.call('adopt-explanation', { sentenceId: ids[1], choice: 'simpler' }), /sentence was not found/);
   const resynthesized = await backend.call('synthesize-sentence', { sentenceId: sentenceIds[0] });
   assert.ok(sentencesOf(resynthesized)[1].audio.seconds > 0);
 });

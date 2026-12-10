@@ -51,7 +51,7 @@ async function requestHint({ inference, settings, sentence, targetLanguage, sign
     options: { maxTokens: REPLY_MAX_TOKENS },
     signal,
   });
-  return parseHint(replyText(message, t('发音提示')));
+  return parseHint(replyText(message, t('Pronunciation hint')));
 }
 
 module.exports = { requestHint, parseHint, IPA_MAX_CHARS, STRESS_MAX_CHARS };

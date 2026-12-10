@@ -24,8 +24,8 @@ export function readingScreen(app, root, signal, { passageId }) {
   let archiveScope = lifetime(signal);
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
-  header.append(el('span', 'se-muted', t('完整跟读')));
+  app.ui.button(header, t('← Back to passage'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
+  header.append(el('span', 'se-muted', t('Read-along')));
   const text = el('div', 'se-card se-reading-text');
   const lines = new Map();
   for (const sentence of findPassage().sentences) {
@@ -39,23 +39,23 @@ export function readingScreen(app, root, signal, { passageId }) {
   const archive = el('div', 'se-actions');
   root.append(header, text, controls, status);
   const error = errorLine(root);
-  root.append(archive, el('p', 'se-muted', t('按空格开始录音，读完再按一次空格。这里只录音存档，不评分。每段保留第一次和最近一次的录音。')));
+  root.append(archive, el('p', 'se-muted', t('Press Space to start recording, and again when you have finished reading. The recording is archived, not scored. The first and the most recent recording of each passage are kept.')));
 
   const highlight = current => { for (const [id, line] of lines) line.classList.toggle('se-current', id === current); };
   const playOriginal = () => playSentences(original, findPassage().sentences, { rate: rate(), onSentence: highlight }).catch(error.show);
   const stopOriginal = () => { original.stop(); highlight(null); };
 
-  app.ui.button(controls, t('▶ 整段原声'), playOriginal, signal);
-  app.keys.bind('reference', { run: () => (original.isPlaying() ? stopOriginal() : playOriginal()), label: t('整段原声') }, signal);
-  app.ui.button(controls, t('■ 停止播放'), stopOriginal, signal, { variant: 'ghost' });
+  app.ui.button(controls, t('▶ Whole passage'), playOriginal, signal);
+  app.keys.bind('reference', { run: () => (original.isPlaying() ? stopOriginal() : playOriginal()), label: t('Whole passage') }, signal);
+  app.ui.button(controls, t('■ Stop playback'), stopOriginal, signal, { variant: 'ghost' });
   const rate = slowToggle(controls);
   const along = el('label', 'se-radio');
   const alongInput = el('input');
   alongInput.type = 'checkbox';
   alongInput.checked = true;
-  along.append(alongInput, t('录音时播放原声（请戴耳机，否则原声会被录进去）'));
+  along.append(alongInput, t('Play the reference while recording (wear headphones, or it ends up in the recording)'));
   controls.append(along);
-  const recordButton = app.ui.button(controls, t('● 开始录音'), () => toggle(), signal, { variant: 'default' });
+  const recordButton = app.ui.button(controls, t('● Record'), () => toggle(), signal, { variant: 'default' });
 
   function renderArchive() {
     archiveScope.abort();
@@ -64,21 +64,21 @@ export function readingScreen(app, root, signal, { passageId }) {
     const { firstReading, latestReading } = findPassage();
     const play = slot => () => { stopOriginal(); return readings.play(slot).catch(error.show); };
     const entry = (slot, reading, label) => app.ui.button(archive, `▶ ${label}（${passageDate(reading.recordedAt)}，${clock(reading.seconds * 1000)}）`, play(slot), archiveScope.signal);
-    if (firstReading) entry('first', firstReading, t('第一次的录音'));
-    if (latestReading) entry('latest', latestReading, t('最近一次的录音'));
+    if (firstReading) entry('first', firstReading, t('First recording'));
+    if (latestReading) entry('latest', latestReading, t('Latest recording'));
     // The key plays the newest recording there is.
-    if (firstReading) app.keys.bind('mine', { run: play(latestReading ? 'latest' : 'first'), label: t('我的录音') }, archiveScope.signal);
+    if (firstReading) app.keys.bind('mine', { run: play(latestReading ? 'latest' : 'first'), label: t('My recording') }, archiveScope.signal);
   }
 
   async function save({ blob, speakMs }) {
-    status.textContent = t('正在保存…');
+    status.textContent = t('Saving…');
     try {
       const base64 = toBase64(new Uint8Array(await blob.arrayBuffer()));
       const state = await app.call('save-reading', { passageId, base64, mime: blob.type, seconds: speakMs / 1000 });
       if (signal.aborted) return;
       app.setState(state);
       readings.forget(state.passages.find(item => item.id === passageId).latestReading ? 'latest' : 'first');
-      status.textContent = t('已保存。');
+      status.textContent = t('Saved.');
       renderArchive();
     } catch (cause) {
       if (signal.aborted) return;
@@ -93,13 +93,13 @@ export function readingScreen(app, root, signal, { passageId }) {
     signal,
     onStart: () => {
       const startedAt = performance.now();
-      recordButton.update({ label: t('■ 停止录音') });
-      status.textContent = t('正在录音 {time}', { time: clock(0) });
-      ticker = setInterval(() => { status.textContent = t('正在录音 {time}', { time: clock(performance.now() - startedAt) }); }, 500);
+      recordButton.update({ label: t('■ Stop recording') });
+      status.textContent = t('Recording {time}', { time: clock(0) });
+      ticker = setInterval(() => { status.textContent = t('Recording {time}', { time: clock(performance.now() - startedAt) }); }, 500);
       if (alongInput.checked) void playOriginal();
     },
-    onTake: taken => { stopClock(); stopOriginal(); recordButton.update({ label: t('● 开始录音') }); void save(taken); },
-    onError: cause => { stopClock(); stopOriginal(); recordButton.update({ label: t('● 开始录音') }); status.textContent = ''; error.show(cause); },
+    onTake: taken => { stopClock(); stopOriginal(); recordButton.update({ label: t('● Record') }); void save(taken); },
+    onError: cause => { stopClock(); stopOriginal(); recordButton.update({ label: t('● Record') }); status.textContent = ''; error.show(cause); },
   });
 
   function toggle() {
@@ -110,6 +110,6 @@ export function readingScreen(app, root, signal, { passageId }) {
     return recorder.start(MAX_READING_MS);
   }
 
-  app.keys.bind('record', { run: () => void toggle(), label: t('录音') }, signal);
+  app.keys.bind('record', { run: () => void toggle(), label: t('Record') }, signal);
   renderArchive();
 }

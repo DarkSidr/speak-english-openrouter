@@ -35,7 +35,7 @@ test('only the listed codes are languages', () => {
   for (const code of ['zh-CN', 'en-US', 'ja-JP', 'zh-HK']) assert.equal(isLanguage(code), true, code);
   for (const code of ['zh', 'en-us', 'EN-US', 'xx-XX', 'toString', '__proto__', '', null, undefined, 5]) {
     assert.equal(isLanguage(code), false, String(code));
-    assert.throws(() => requireLanguage(code), /不支持这种语言/, String(code));
+    assert.throws(() => requireLanguage(code), /language is not supported/, String(code));
   }
   assert.equal(requireLanguage('ja-JP'), LANGUAGES['ja-JP']);
 });
@@ -44,8 +44,8 @@ test('a pair is two supported languages that differ', () => {
   assert.deepEqual(requirePair('en-US', 'ja-JP'), { nativeLanguage: 'en-US', targetLanguage: 'ja-JP' });
   assert.deepEqual(requirePair('zh-CN', 'zh-HK'), { nativeLanguage: 'zh-CN', targetLanguage: 'zh-HK' });
   const refused = [
-    ['xx-XX', 'en-US', /不支持这种语言/], ['zh-CN', 'english', /不支持这种语言/], [undefined, 'en-US', /不支持这种语言/],
-    ['zh-CN', undefined, /不支持这种语言/], ['en-US', 'en-US', /母语和学习语言不能相同/],
+    ['xx-XX', 'en-US', /language is not supported/], ['zh-CN', 'english', /language is not supported/], [undefined, 'en-US', /language is not supported/],
+    ['zh-CN', undefined, /language is not supported/], ['en-US', 'en-US', /must be different/],
   ];
   for (const [nativeLanguage, targetLanguage, expected] of refused) assert.throws(() => requirePair(nativeLanguage, targetLanguage), expected, `${nativeLanguage} → ${targetLanguage}`);
 });
@@ -75,7 +75,7 @@ test('text length counts words where words are spaced, otherwise letters and dig
     ['th-TH', 'วันนี้ 5', 4],
   ];
   for (const [code, text, expected] of cases) assert.equal(textLength(text, code), expected, `${code}: ${text}`);
-  assert.throws(() => textLength('text', 'xx-XX'), /不支持这种语言/);
+  assert.throws(() => textLength('text', 'xx-XX'), /language is not supported/);
 });
 
 test('sentences are joined with a space only where the language uses spaces', () => {
@@ -88,5 +88,5 @@ test('sentences are joined with a space only where the language uses spaces', ()
     ['ja-JP', [], ''],
   ];
   for (const [code, sentences, expected] of cases) assert.equal(joinSentences(sentences, code), expected, `${code}: ${expected}`);
-  assert.throws(() => joinSentences(['text'], 'xx-XX'), /不支持这种语言/);
+  assert.throws(() => joinSentences(['text'], 'xx-XX'), /language is not supported/);
 });

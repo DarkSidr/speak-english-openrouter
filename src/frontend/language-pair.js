@@ -6,12 +6,12 @@ import { languageLabel, languageOptions } from './languages.js';
 export function languageRows(settings, save) {
   const row = (key, label, description) => ({ key, label, description, type: 'dropdown', value: settings[key], options: languageOptions(), onChange: value => save({ [key]: value }) });
   return [
-    row('nativeLanguage', t('母语'), t('你用它写下想说的话，讲解也用它。选成和学习语言一样时，两者对调。')),
-    row('targetLanguage', t('学习语言'), t('新段落会翻译成它。已有的段落保持原来的语言。')),
+    row('nativeLanguage', t('Your language'), t('You write what you want to say in it, and explanations are given in it. Choosing the language you practise swaps the two.')),
+    row('targetLanguage', t('Language to practise'), t('New passages are translated into it. Passages you already have keep their language.')),
   ];
 }
 
-/** The pair in one line: 中文（普通话，简体） → 英语（美国）. */
+/** The pair in one line: Chinese (Mandarin, Simplified) → English (United States). */
 export const pairLine = settings => t('{native} → {target}', { native: languageLabel(settings.nativeLanguage), target: languageLabel(settings.targetLanguage) });
 
 /**

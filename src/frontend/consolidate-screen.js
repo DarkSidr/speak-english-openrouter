@@ -29,19 +29,19 @@ export function consolidateScreen(app, root, signal, { passageId }) {
   const allHaveAudio = sentences.every(sentence => sentence.audio);
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
-  header.append(el('span', 'se-muted', t('朗读和变速听')));
+  app.ui.button(header, t('← Back to passage'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
+  header.append(el('span', 'se-muted', t('Reading aloud and speed listening')));
 
   const reading = el('div', 'se-card');
   const readCount = el('p', 'se-muted');
   const readActions = el('div', 'se-actions');
-  reading.append(el('h3', 'se-subtitle', t('朗读')), el('p', '', t('看着文本大声读。读的时候让意思同步在心里过，不要只是念字。读完一遍点一次。')), readCount, readActions);
+  reading.append(el('h3', 'se-subtitle', t('Read aloud')), el('p', '', t('Read the text aloud. Keep the meaning in mind as you read; don\'t just pronounce the words. Click once after each read-through.')), readCount, readActions);
 
   const speed = el('div', 'se-card');
   const speedCount = el('p', 'se-muted');
   const speedActions = el('div', 'se-actions');
   const status = el('p', 'se-status');
-  speed.append(el('h3', 'se-subtitle', t('变速听')), el('p', '', t('整段按 {ladder} 倍连续播放。跟不上时打开文本，看着听。', { ladder: SPEED_LADDER.join(' → ') })), speedCount, speedActions, status);
+  speed.append(el('h3', 'se-subtitle', t('Speed listening')), el('p', '', t('The whole passage plays at each of these speeds in turn: {ladder} (× normal). If you lose the thread, show the text and read along.', { ladder: SPEED_LADDER.join(' → ') })), speedCount, speedActions, status);
 
   const list = el('div', 'se-sentence-list');
   for (const sentence of sentences) {
@@ -56,14 +56,14 @@ export function consolidateScreen(app, root, signal, { passageId }) {
   const textToggle = el('div', 'se-actions');
   root.append(textToggle, list);
 
-  const showText = checkbox(textToggle, t('显示文本'), true);
+  const showText = checkbox(textToggle, t('Show the text'), true);
   const applyTextToggle = () => { list.hidden = !showText.checked; };
   showText.addEventListener('change', applyTextToggle);
 
   function renderCounts() {
     const done = findPassage().consolidation ?? { readAloud: 0, speedRuns: 0 };
-    readCount.textContent = t('已读 {count} 遍（建议 {advised} 遍）', { count: done.readAloud, advised: READS_ADVISED });
-    speedCount.textContent = t('已完成 {count} 轮', { count: done.speedRuns });
+    readCount.textContent = t('Read aloud {count} times ({advised} advised)', { count: done.readAloud, advised: READS_ADVISED });
+    speedCount.textContent = t('{count} runs finished', { count: done.speedRuns });
   }
 
   async function count(kind) {
@@ -88,7 +88,7 @@ export function consolidateScreen(app, root, signal, { passageId }) {
     const steps = speedSteps(threeTimes.checked ? REPEATS_WHEN_SLOW_TO_ADAPT : 1);
     try {
       for (const step of steps) {
-        status.textContent = t('现在 {rate} 倍 · 第 {rung}/{total} 档', { rate: step.rate, rung: step.rung, total: SPEED_LADDER.length });
+        status.textContent = t('Now {rate}× · step {rung}/{total}', { rate: step.rate, rung: step.rung, total: SPEED_LADDER.length });
         if (!await playSentences(player, sentences, { rate: step.rate })) return;
       }
       await count('speed');
@@ -100,10 +100,10 @@ export function consolidateScreen(app, root, signal, { passageId }) {
     }
   }
 
-  app.ui.button(readActions, t('读完一遍'), () => count('read'), signal);
-  app.ui.button(speedActions, t('▶ 开始变速听'), run, signal, { variant: 'default', disabled: !allHaveAudio });
-  app.ui.button(speedActions, t('■ 停止'), () => player.stop(), signal, { variant: 'ghost' });
-  const threeTimes = checkbox(speedActions, t('每个速度听 {count} 遍', { count: REPEATS_WHEN_SLOW_TO_ADAPT }), false);
-  app.keys.bind('reference', { run: () => (running ? player.stop() : void run()), label: t('变速听'), enabled: () => allHaveAudio }, signal);
+  app.ui.button(readActions, t('Finished one read-through'), () => count('read'), signal);
+  app.ui.button(speedActions, t('▶ Start speed listening'), run, signal, { variant: 'default', disabled: !allHaveAudio });
+  app.ui.button(speedActions, t('■ Stop'), () => player.stop(), signal, { variant: 'ghost' });
+  const threeTimes = checkbox(speedActions, t('Each speed {count} times', { count: REPEATS_WHEN_SLOW_TO_ADAPT }), false);
+  app.keys.bind('reference', { run: () => (running ? player.stop() : void run()), label: t('Speed listening'), enabled: () => allHaveAudio }, signal);
   renderCounts();
 }

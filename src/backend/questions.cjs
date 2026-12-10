@@ -40,7 +40,7 @@ async function suggestQuestions({ inference, state, passageId, signal }) {
     options: { maxTokens: REPLY_MAX_TOKENS },
     signal,
   });
-  return parseQuestions(replyText(message, t('生成问句')), replyKeys(nativeLanguage, targetLanguage));
+  return parseQuestions(replyText(message, t('Generating questions')), replyKeys(nativeLanguage, targetLanguage));
 }
 
 const questionsOf = passage => passage.questions ?? [];
@@ -48,17 +48,17 @@ const questionsOf = passage => passage.questions ?? [];
 /** Returns the question with this id in the passage or throws a message for the user. */
 function requireQuestion(state, passageId, questionId) {
   const question = questionsOf(requirePassage(state, passageId)).find(item => item.id === questionId);
-  if (!question) throw new Error(t('找不到这个问句。'));
+  if (!question) throw new Error(t('This question was not found.'));
   return question;
 }
 
 /** Adds confirmed questions to a passage, without audio yet. Returns their ids. */
 function addQuestions(state, passageId, questions, { newId }) {
   const passage = requirePassage(state, passageId);
-  if (!Array.isArray(questions) || questions.length === 0) throw new Error(t('没有要保存的问句。'));
+  if (!Array.isArray(questions) || questions.length === 0) throw new Error(t('There are no questions to save.'));
   const cleaned = questions.map(question => cleanQuestion(question));
-  if (!cleaned.every(isUsable)) throw new Error(t('问句不能为空，也不能超过 {max} 个字符。', { max: QUESTION_MAX_CHARS }));
-  if (questionsOf(passage).length + cleaned.length > MAX_QUESTIONS_PER_PASSAGE) throw new Error(t('一段最多 {max} 个问句，请先删掉几个。', { max: MAX_QUESTIONS_PER_PASSAGE }));
+  if (!cleaned.every(isUsable)) throw new Error(t('A question may not be empty or longer than {max} characters.', { max: QUESTION_MAX_CHARS }));
+  if (questionsOf(passage).length + cleaned.length > MAX_QUESTIONS_PER_PASSAGE) throw new Error(t('A passage can have at most {max} questions. Delete some first.', { max: MAX_QUESTIONS_PER_PASSAGE }));
   const added = cleaned.map(question => ({ id: newId(), ...question, audio: null }));
   passage.questions = [...questionsOf(passage), ...added];
   return added.map(question => question.id);

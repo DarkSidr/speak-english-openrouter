@@ -27,7 +27,7 @@ export function recallScreen(app, root, signal, { passageId }) {
   let frontUi = null;
 
   const header = el('div', 'se-header');
-  app.ui.button(header, t('← 返回段落'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
+  app.ui.button(header, t('← Back to passage'), () => app.go({ name: 'passage', passageId }), signal, { variant: 'ghost' });
   const progress = el('span', 'se-muted');
   header.append(progress);
   const body = el('div', 'se-card');
@@ -44,7 +44,7 @@ export function recallScreen(app, root, signal, { passageId }) {
 
   const recorder = createTakeRecorder({
     signal,
-    onStart: () => { if (card?.side === 'front') card.prompt.textContent = t('正在录音… 说完再按一次空格。'); },
+    onStart: () => { if (card?.side === 'front') card.prompt.textContent = t('Recording… Press Space again when you have finished.'); },
     onTake: taken => { if (card?.side === 'front') { card.taken = taken; card.speakMs = taken.speakMs; showBack(); } },
     onError: cause => { error.show(cause); },
   });
@@ -63,11 +63,11 @@ export function recallScreen(app, root, signal, { passageId }) {
   let silentMicrophone = false;
 
   function handsFreeText(state) {
-    return state === 'listening' ? t('免提：正在听，请说这句话…')
-      : state === 'recording' ? t('免提：正在录音，停顿后会提交。')
-        : state === 'processing' ? t('免提：正在处理这段录音…')
-          : state === 'error' ? t('免提：出错了，请按空格手动录音。')
-            : t('免提：已暂停，按空格手动录音。');
+    return state === 'listening' ? t('Hands-free: listening, say this sentence…')
+      : state === 'recording' ? t('Hands-free: recording; it will be submitted after you pause.')
+        : state === 'processing' ? t('Hands-free: processing this recording…')
+          : state === 'error' ? t('Hands-free: something went wrong; press Space to record manually.')
+            : t('Hands-free: paused; press Space to record manually.');
   }
 
   function renderHandsFreeState(state) {
@@ -78,7 +78,7 @@ export function recallScreen(app, root, signal, { passageId }) {
     }
     frontUi.status.className = `se-status se-hands-free-status se-hf-${state}`;
     frontUi.status.textContent = handsFreeText(state);
-    frontUi.toggle.update({ label: state === 'listening' || state === 'recording' ? t('暂停免提') : t('继续免提') });
+    frontUi.toggle.update({ label: state === 'listening' || state === 'recording' ? t('Pause hands-free') : t('Resume hands-free') });
     frontUi.force.update({ disabled: state !== 'recording' });
     frontUi.cancel.update({ disabled: state !== 'recording' });
   }
@@ -91,7 +91,7 @@ export function recallScreen(app, root, signal, { passageId }) {
   }
 
   function handsFreeLineOpening() {
-    if (frontUi) frontUi.status.textContent = t('免提：正在打开麦克风…');
+    if (frontUi) frontUi.status.textContent = t('Hands-free: opening the microphone…');
   }
 
   /** Sends the verdict. Returns whether the backend took it. */
@@ -145,12 +145,12 @@ export function recallScreen(app, root, signal, { passageId }) {
     const scope = newStep();
     const verdict = renderCardBack(env, body, scope, current, { kind: 'recall', onExplain: () => explain(current) });
     if (current.judged) {
-      body.append(el('p', 'se-muted', t('已记为没说出来，明天再试。')));
-      app.ui.button(verdict, t('下一句 →'), () => afterMiss(current), scope, { variant: 'default', key: 'next' });
+      body.append(el('p', 'se-muted', t('Recorded as missed. Try again tomorrow.')));
+      app.ui.button(verdict, t('Next →'), () => afterMiss(current), scope, { variant: 'default', key: 'next' });
       return;
     }
-    app.ui.button(verdict, t('没说出来'), () => giveVerdict(current, false), scope, { key: 'no' });
-    app.ui.button(verdict, t('说出来了'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
+    app.ui.button(verdict, t('Missed it'), () => giveVerdict(current, false), scope, { key: 'no' });
+    app.ui.button(verdict, t('Said it'), () => giveVerdict(current, true), scope, { variant: 'default', key: 'yes' });
     body.append(el('p', 'se-muted', t(VERDICT_RULE)));
   }
 
@@ -167,15 +167,15 @@ export function recallScreen(app, root, signal, { passageId }) {
     card = null;
     frontUi = null;
     handsFree?.pause();
-    progress.textContent = t('试背');
+    progress.textContent = t('Recall');
     const lines = queue.length === 0
-      ? [t('这一段今天没有要试背的句子。')]
-      : [t('这次试背了 {count} 句。', { count: tally.said + tally.missed }), t('{count} 句说出来了，明天开始进入复习。', { count: tally.said }), t('{count} 句没说出来，明天再试背。', { count: tally.missed })];
-    if (tally.replaced > 0) lines.push(t('{count} 句换成了新说法，回到段落后可以再试背。', { count: tally.replaced }));
+      ? [t('This passage has no sentences to recall today.')]
+      : [t('You tried {count} sentences this time.', { count: tally.said + tally.missed }), t('{count} sentences said: in review from tomorrow.', { count: tally.said }), t('{count} sentences missed: recall again tomorrow.', { count: tally.missed })];
+    if (tally.replaced > 0) lines.push(t('{count} sentences replaced by a new wording: you can recall them from the passage page.', { count: tally.replaced }));
     body.replaceChildren(...lines.map(line => el('p', '', line)));
     const actions = el('div', 'se-actions');
     body.append(actions);
-    app.ui.button(actions, t('回到段落'), () => app.go({ name: 'passage', passageId }), scope, { variant: 'default', key: 'next' });
+    app.ui.button(actions, t('Back to passage'), () => app.go({ name: 'passage', passageId }), scope, { variant: 'default', key: 'next' });
   }
 
   function showFront() {
@@ -185,8 +185,8 @@ export function recallScreen(app, root, signal, { passageId }) {
     if (position >= queue.length) { showSummary(); return; }
     const scope = newStep();
     const sentence = queue[position];
-    progress.textContent = t('试背 · 第 {position}/{total} 句', { position: position + 1, total: queue.length });
-    const prompt = el('p', 'se-status', handsFree ? t('免提已开启：直接说出这句话，停顿后会自己提交。') : t('按空格开始说。'));
+    progress.textContent = t('Recall · sentence {position}/{total}', { position: position + 1, total: queue.length });
+    const prompt = el('p', 'se-status', handsFree ? t('Hands-free is on: just say the sentence; it is submitted after you pause.') : t('Press Space to start speaking.'));
     card = { sentence, language: passage.targetLanguage, attemptId: crypto.randomUUID(), side: 'front', shownAt: performance.now(), responseMs: null, speakMs: null, taken: null, judged: false, prompt };
     const actions = el('div', 'se-actions');
     const handsFreeLine = el('p', 'se-status', handsFree ? handsFreeText(handsFree.state()) : '');
@@ -197,17 +197,17 @@ export function recallScreen(app, root, signal, { passageId }) {
     if (handsFree) {
       frontUi = {
         status: handsFreeLine,
-        toggle: app.ui.button(handsFreeActions, t('暂停免提'), () => {
+        toggle: app.ui.button(handsFreeActions, t('Pause hands-free'), () => {
           const state = handsFree.state();
           if (state === 'listening' || state === 'recording') handsFree.pause();
           else void startListening();
         }, scope, { variant: 'ghost' }),
-        force: app.ui.button(handsFreeActions, t('立即发送'), () => handsFree.forceSend(), scope, { variant: 'ghost', disabled: true }),
-        cancel: app.ui.button(handsFreeActions, t('取消这段录音'), () => handsFree.cancel(), scope, { variant: 'ghost', disabled: true }),
+        force: app.ui.button(handsFreeActions, t('Send now'), () => handsFree.forceSend(), scope, { variant: 'ghost', disabled: true }),
+        cancel: app.ui.button(handsFreeActions, t('Discard this recording'), () => handsFree.cancel(), scope, { variant: 'ghost', disabled: true }),
       };
       renderHandsFreeState(handsFree.state());
     }
-    app.ui.button(actions, t('想不起来，看答案'), giveUp, scope, { variant: 'ghost', key: 'answer' });
+    app.ui.button(actions, t('Can\'t recall, show the answer'), giveUp, scope, { variant: 'ghost', key: 'answer' });
     if (handsFree && !handsFreeFailed) void startListening();
   }
 
@@ -217,6 +217,6 @@ export function recallScreen(app, root, signal, { passageId }) {
     card.responseMs = performance.now() - card.shownAt;
     void recorder.start(speakLimitMs(card.sentence, app.state.settings));
   }
-  app.keys.bind('record', { run: speak, label: t('录音'), enabled: () => card?.side === 'front' }, signal);
+  app.keys.bind('record', { run: speak, label: t('Record'), enabled: () => card?.side === 'front' }, signal);
   showFront();
 }

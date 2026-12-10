@@ -10,12 +10,12 @@ test('a pronunciation hint is read from JSON, even inside prose or a code fence'
 });
 
 test('a hint without a transcription or a stress line is refused', () => {
-  assert.throws(() => parseHint('{"ipa":"","stress":"I\'m RUNning","tip":""}'), /预期的格式/);
-  assert.throws(() => parseHint('{"ipa":"/aɪm ˈrʌnɪŋ/","stress":"","tip":""}'), /预期的格式/);
-  assert.throws(() => parseHint('not json'), /预期的格式/);
+  assert.throws(() => parseHint('{"ipa":"","stress":"I\'m RUNning","tip":""}'), /expected format/);
+  assert.throws(() => parseHint('{"ipa":"/aɪm ˈrʌnɪŋ/","stress":"","tip":""}'), /expected format/);
+  assert.throws(() => parseHint('not json'), /expected format/);
 });
 
 test('very long fields are refused instead of stored', () => {
-  assert.throws(() => parseHint(JSON.stringify({ ipa: '/'.repeat(IPA_MAX_CHARS + 1), stress: 'I\'m RUNning' })), /预期的格式/);
-  assert.throws(() => parseHint(JSON.stringify({ ipa: '/aɪm/', stress: 'x'.repeat(STRESS_MAX_CHARS + 1) })), /预期的格式/);
+  assert.throws(() => parseHint(JSON.stringify({ ipa: '/'.repeat(IPA_MAX_CHARS + 1), stress: 'I\'m RUNning' })), /expected format/);
+  assert.throws(() => parseHint(JSON.stringify({ ipa: '/aɪm/', stress: 'x'.repeat(STRESS_MAX_CHARS + 1) })), /expected format/);
 });

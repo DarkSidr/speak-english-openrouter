@@ -58,6 +58,6 @@ test('a plain-text reply still keeps the conversation going, without corrections
 });
 
 test('a reply with no usable text or JSON is refused', () => {
-  assert.throws(() => parseConversationReply(''), /预期的格式/);
-  assert.throws(() => parseConversationReply('{"reply": ""}'), /预期的格式/);
+  assert.throws(() => parseConversationReply(''), /expected format/);
+  assert.throws(() => parseConversationReply('{"reply": ""}'), /expected format/);
 });

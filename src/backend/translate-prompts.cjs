@@ -3,8 +3,9 @@
 const { t } = require('./messages.cjs');
 const { LANGUAGES, DEFAULT_TARGET, replyKeys, withArticle } = require('./languages.cjs');
 
-// The two role descriptions are the GPT instructions published in 李笑来《1000 小时》
-// (Translation Hands for written/formal English, NY Speak Easy for spoken English), unchanged.
+// The two role descriptions are the GPT instructions published with the original
+// course this plugin grew from (Translation Hands for written/formal English,
+// NY Speak Easy for spoken English), unchanged.
 // They are written for American English and are used whenever that is the language practised.
 const TRANSLATION_HANDS = `Your role is to be an English guru, an expert in authentic American English, who assists users in expressing their thoughts clearly and fluently. You are not just translating words; you are delving into the essence of the user's message and reconstructing it in a way that maintains logical clarity and coherence. You'll prioritize the use of plain English, short phrasal verbs, and common idioms. It's important to craft sentences with varied lengths to create a natural rhythm and flow, making the language sound smooth and engaging. Avoid regional expressions or idioms that are too unique or restricted to specific areas. Your goal is to make American English accessible and appealing to a broad audience, helping users communicate effectively in a style that resonates with a wide range of English speakers.`;
 
@@ -54,7 +55,7 @@ const TASKS = Object.freeze({ formal: formalTask, casual: casualTask });
 
 /** The system prompt for one register and language pair: a role description followed by this plugin's output rules. */
 function translationSystemPrompt(register, nativeLanguage, targetLanguage) {
-  if (!REGISTERS.includes(register)) throw new Error(t('场景只能是正式或口语。'));
+  if (!REGISTERS.includes(register)) throw new Error(t('The setting must be formal or casual.'));
   const native = LANGUAGES[nativeLanguage];
   const target = LANGUAGES[targetLanguage];
   return `${ROLES[register](target)}\n\n${TASKS[register](native, target, replyKeys(nativeLanguage, targetLanguage))}`;

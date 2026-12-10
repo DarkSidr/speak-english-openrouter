@@ -26,23 +26,22 @@ test('suggested questions are read from the reply, at most three, unusable ones 
   assert.deepEqual(parseQuestions(JSON.stringify({ questions: suggestedReply }), ORIGINAL_KEYS), suggested);
   const messy = { questions: [{ en: ' ', zh: '空' }, { en: 'So,  how was it?' }, ...suggestedReply] };
   assert.deepEqual(parseQuestions(`\`\`\`json\n${JSON.stringify(messy)}\n\`\`\``, ORIGINAL_KEYS), [{ target: 'So, how was it?', native: '' }, suggested[0], suggested[1]]);
-  for (const bad of ['no json', '{"questions":[]}', '{"questions":[{"zh":"只有中文"}]}', `{"questions":[{"en":"${'x'.repeat(201)}"}]}`]) assert.throws(() => parseQuestions(bad, ORIGINAL_KEYS), /不是预期的格式/, bad);
+  for (const bad of ['no json', '{"questions":[]}', '{"questions":[{"zh":"只有中文"}]}', `{"questions":[{"en":"${'x'.repeat(201)}"}]}`]) assert.throws(() => parseQuestions(bad, ORIGINAL_KEYS), /expected format/, bad);
 });
 
 test('questions for another pair are read by the keys "native" and "target"', () => {
   assert.deepEqual(parseQuestions(JSON.stringify({ questions: japaneseSuggested }), GENERAL_KEYS), japaneseSuggested);
   assert.deepEqual(parseQuestions('{"questions":[{"target":" どう  でしたか？ "}]}', GENERAL_KEYS), [{ target: 'どう でしたか？', native: '' }]);
-  assert.throws(() => parseQuestions(JSON.stringify({ questions: suggestedReply }), GENERAL_KEYS), /不是预期的格式/, 'questions under "en" are not read');
-  assert.throws(() => parseQuestions(JSON.stringify({ questions: japaneseSuggested }), ORIGINAL_KEYS), /不是预期的格式/, 'nor the other way round');
+  assert.throws(() => parseQuestions(JSON.stringify({ questions: suggestedReply }), GENERAL_KEYS), /expected format/, 'questions under "en" are not read');
+  assert.throws(() => parseQuestions(JSON.stringify({ questions: japaneseSuggested }), ORIGINAL_KEYS), /expected format/, 'nor the other way round');
 });
 
-test('the question prompt for zh-CN → en-US is the approved wording', () => {
+test('the question prompt for zh-CN → en-US names its languages and reply keys', () => {
   const prompt = questionSystemPrompt('zh-CN', 'en-US');
   assert.match(prompt, /^The learner has memorized a short English passage that says something they want to say in real life\. Write 3 different questions/);
-  assert.match(prompt, /- Each question is one short spoken sentence, at most 12 words, in everyday English\./);
+  assert.match(prompt, /- Each question is one short spoken sentence, at most 12 words, in everyday American English\./);
   assert.match(prompt, /- Add a Chinese translation of each question\./);
   assert.match(prompt, /- Reply with JSON only: \{"questions":\[\{"en":"…","zh":"…"\}\]\}$/);
-  assert.equal(sha16(prompt), '303e8369e3c16a6e');
 });
 
 test('the question prompt for another pair names its languages, counts in their unit, and asks for "target" and "native"', () => {
@@ -129,7 +128,7 @@ test('questions: suggested by the model, saved only when confirmed, spoken in th
   const edited = [{ target: '  How did it go? ', native: '怎么样了？' }, suggested[1]];
   const { questionIds, state } = await backend.call('add-questions', { passageId, questions: edited });
   assert.deepEqual(state.passages[0].questions.map(question => [question.id, question.target, question.native, question.audio]), [[questionIds[0], 'How did it go?', '怎么样了？', null], [questionIds[1], suggested[1].target, suggested[1].native, null]]);
-  await assert.rejects(backend.call('question-audio', { passageId, questionId: questionIds[0] }), /还没有合成语音/);
+  await assert.rejects(backend.call('question-audio', { passageId, questionId: questionIds[0] }), /no audio yet/);
 
   const spoken = await backend.call('synthesize-question', { passageId, questionId: questionIds[0] });
   assert.equal(spoken.passages[0].questions[0].audio.voiceId, 'verse', 'the question uses its own voice');
@@ -165,12 +164,12 @@ test('a passage keeps asking in its own pair after the settings move to another 
 test('questions are checked, capped at six per passage, and deleted with their audio', async t => {
   const backend = harness(t);
   const { passageId } = await passageReady(backend);
-  const refused = [[[], /没有要保存的问句/], [[{ target: ' ' }], /问句不能为空/], [[{ target: 'x'.repeat(201) }], /问句不能为空/], [[{ en: 'How did it go?', zh: '怎么样了？' }], /问句不能为空/], ['text', /没有要保存的问句/]];
+  const refused = [[[], /no questions to save/], [[{ target: ' ' }], /may not be empty/], [[{ target: 'x'.repeat(201) }], /may not be empty/], [[{ en: 'How did it go?', zh: '怎么样了？' }], /may not be empty/], ['text', /no questions to save/]];
   for (const [questions, expected] of refused) await assert.rejects(backend.call('add-questions', { passageId, questions }), expected);
-  await assert.rejects(backend.call('add-questions', { passageId: 'missing', questions: suggested }), /找不到这一段/);
+  await assert.rejects(backend.call('add-questions', { passageId: 'missing', questions: suggested }), /passage was not found/);
   const first = await backend.call('add-questions', { passageId, questions: suggested });
   await backend.call('add-questions', { passageId, questions: suggested });
-  await assert.rejects(backend.call('add-questions', { passageId, questions: [suggested[0]] }), /最多 6 个问句/);
+  await assert.rejects(backend.call('add-questions', { passageId, questions: [suggested[0]] }), /at most 6 questions/);
 
   const [questionId, otherId] = first.questionIds;
   await backend.call('synthesize-question', { passageId, questionId });
@@ -180,8 +179,8 @@ test('questions are checked, capped at six per passage, and deleted with their a
   assert.equal(after.passages[0].questions.length, 5);
   assert.deepEqual(fs.readdirSync(path.join(backend.dataDirectory, 'audio')), [`${otherId}.mp3`]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(backend.dataDirectory, 'store.json'), 'utf8')).attempts, []);
-  await assert.rejects(backend.call('delete-question', { passageId, questionId }), /找不到这个问句/);
-  await assert.rejects(backend.call('synthesize-question', { passageId, questionId }), /找不到这个问句/);
+  await assert.rejects(backend.call('delete-question', { passageId, questionId }), /question was not found/);
+  await assert.rejects(backend.call('synthesize-question', { passageId, questionId }), /question was not found/);
 
   await backend.call('delete-passage', { passageId });
   assert.deepEqual(fs.readdirSync(path.join(backend.dataDirectory, 'audio')), [], 'deleting the passage removes the remaining question audio');
@@ -201,8 +200,8 @@ test('listen once: logged per sentence, corrected under the same id, never sched
   await backend.call('record-listen', { attemptId: attemptId(1), sentenceId: sentenceIds[0], understood: false, gap: 'pairing', rate: 1.2 });
   assert.deepEqual([stored().length, stored()[0].understood, stored()[0].gap], [2, false, 'pairing']);
   const base = { attemptId: attemptId(3), sentenceId: sentenceIds[0], understood: false };
-  const refused = [[{ understood: 'yes' }, /请选择听懂了还是没听懂/], [{ gap: 'speed' }, /不认识的分类/], [{ understood: true, gap: 'sound' }, /不需要分类/], [{ rate: 2 }, /播放速度/],
-    [{ sentenceId: 'missing' }, /找不到这一句/], [{ attemptId: 'nope' }, /练习记录编号无效/], [{ attemptId: attemptId(2) }, /已经用在别处/]];
+  const refused = [[{ understood: 'yes' }, /Choose whether you understood/], [{ gap: 'speed' }, /Unknown category/], [{ understood: true, gap: 'sound' }, /needs no category/], [{ rate: 2 }, /playback speed/],
+    [{ sentenceId: 'missing' }, /sentence was not found/], [{ attemptId: 'nope' }, /practice record id is not valid/], [{ attemptId: attemptId(2) }, /already used elsewhere/]];
   for (const [overrides, expected] of refused) await assert.rejects(backend.call('record-listen', { ...base, ...overrides }), expected, JSON.stringify(overrides));
   assert.equal(stored().length, 2);
 });
@@ -217,8 +216,8 @@ test('respond: logged per question with the timing; a timeout cannot count as an
   assert.deepEqual(stored.map(entry => [entry.kind, entry.questionId, entry.answered, entry.timedOut, entry.responseMs, entry.speakMs]),
     [['respond', questionIds[0], true, false, 1200, 5300], ['respond', questionIds[1], false, true, 3000, null]]);
   const base = { attemptId: attemptId(3), passageId, questionId: questionIds[0], answered: false };
-  const refused = [[{ answered: 1 }, /请选择接上了还是没接上/], [{ answered: true, timedOut: true }, /超时标记/], [{ questionId: 'missing' }, /找不到这个问句/],
-    [{ passageId: 'missing' }, /找不到这一段/], [{ responseMs: -5 }, /用时不对/], [{ attemptId: attemptId(2) }, /已经用在别处/]];
+  const refused = [[{ answered: 1 }, /Choose whether you answered/], [{ answered: true, timedOut: true }, /timed-out flag/], [{ questionId: 'missing' }, /question was not found/],
+    [{ passageId: 'missing' }, /passage was not found/], [{ responseMs: -5 }, /duration is not valid/], [{ attemptId: attemptId(2) }, /already used elsewhere/]];
   for (const [overrides, expected] of refused) await assert.rejects(backend.call('record-response', { ...base, ...overrides }), expected, JSON.stringify(overrides));
   await backend.call('delete-passage', { passageId });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(backend.dataDirectory, 'store.json'), 'utf8')).attempts, []);

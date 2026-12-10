@@ -34,7 +34,7 @@ const review = (state, n, said, now, extra = {}) => judgeReview(state, { attempt
 test('a sentence is due from 4 a.m. of its review day, not before', () => {
   const state = stateWithScheduled(2);
   assert.deepEqual(reviewSummary(state, at('2026-11-15T03:59:00')).dueIds, []);
-  assert.throws(() => review(state, 1, true, at('2026-11-15T03:59:00')), /还没到复习时间/);
+  assert.throws(() => review(state, 1, true, at('2026-11-15T03:59:00')), /not due yet/);
   const summary = reviewSummary(state, at('2026-11-15T04:00:00'));
   assert.deepEqual(summary, { dueIds: [sentenceId(1), sentenceId(2)], postponed: 0, waiting: [], doneToday: 0, limit: 50, scheduled: 2 });
 });
@@ -57,7 +57,7 @@ test('a miss comes back after 10 minutes, ahead of the other reviews, then resta
   let summary = reviewSummary(state, now + 9 * MINUTE);
   assert.deepEqual(summary.dueIds, [sentenceId(2), sentenceId(3)]);
   assert.deepEqual(summary.waiting, [{ sentenceId: sentenceId(1), dueAt: now + 10 * MINUTE }]);
-  assert.throws(() => review(state, 1, true, now + 9 * MINUTE), /还没到复习时间/);
+  assert.throws(() => review(state, 1, true, now + 9 * MINUTE), /not due yet/);
 
   summary = reviewSummary(state, now + 10 * MINUTE);
   assert.deepEqual(summary.dueIds, [sentenceId(1), sentenceId(2), sentenceId(3)], 'the retry is the most urgent');
@@ -91,7 +91,7 @@ test('the daily limit counts every judged review, postpones the rest, and frees 
   review(state, 2, false, now);
   const summary = reviewSummary(state, now + 10 * MINUTE);
   assert.deepEqual([summary.dueIds, summary.postponed, summary.doneToday], [[], 3, 2]);
-  assert.throws(() => review(state, 3, true, now + 10 * MINUTE), /每日上限/);
+  assert.throws(() => review(state, 3, true, now + 10 * MINUTE), /daily limit/);
   const tomorrow = reviewSummary(state, at('2026-11-16T04:00:00'));
   assert.deepEqual([tomorrow.dueIds, tomorrow.postponed, tomorrow.doneToday], [[sentenceId(2), sentenceId(3)], 1, 0]);
 });
@@ -117,15 +117,15 @@ test('review input is validated, and a refused review changes nothing', () => {
   const now = at('2026-11-15T09:00:00');
   const base = { attemptId: attemptId(1), sentenceId: sentenceId(1), said: false, timedOut: true, now };
   const refused = [
-    [{ said: 'no' }, /请选择/], [{ said: true }, /超时的句子不能记为说出来了/], [{ timedOut: 'yes' }, /超时标记/], [{ sentenceId: sentenceId(2) }, /请先在段落里试背/],
-    [{ sentenceId: 'missing' }, /找不到这一句/], [{ attemptId: 'nope' }, /练习记录编号无效/], [{ responseMs: -1 }, /用时不对/],
+    [{ said: 'no' }, /Choose/], [{ said: true }, /timed out/], [{ timedOut: 'yes' }, /timed-out flag/], [{ sentenceId: sentenceId(2) }, /not in review yet/],
+    [{ sentenceId: 'missing' }, /sentence was not found/], [{ attemptId: 'nope' }, /practice record id is not valid/], [{ responseMs: -1 }, /duration is not valid/],
   ];
   const before = JSON.stringify(state.sentences);
   for (const [overrides, expected] of refused) assert.throws(() => judgeReview(structuredClone(state), { ...base, ...overrides }), expected, JSON.stringify(overrides));
   assert.equal(JSON.stringify(state.sentences), before);
   judgeReview(state, base);
   assert.equal(state.attempts.at(-1).timedOut, true);
-  assert.throws(() => judgeReview(state, { ...base, now: now + 10 * MINUTE }), /已经记过结果了/);
+  assert.throws(() => judgeReview(state, { ...base, now: now + 10 * MINUTE }), /already recorded/);
 });
 
 test('through the backend: a recalled sentence shows up in the review queue of the state', async t => {
@@ -137,10 +137,10 @@ test('through the backend: a recalled sentence shows up in the review queue of t
   const { state } = await call('create-passage', { register: 'casual', version: 'brief', nativeLanguage: 'zh-CN', targetLanguage: 'en-US', source: '我搞定了。', sentences: [{ native: '我搞定了。', target: 'Nailed it.', keyExpression: '' }] });
   const [sentence] = state.passages[0].sentences;
   assert.deepEqual([sentence.misses, sentence.explanation, state.review.scheduled], [0, null, 0]);
-  await assert.rejects(call('judge-review', { attemptId: attemptId(1), sentenceId: sentence.id, said: true }), /请先在段落里试背/);
+  await assert.rejects(call('judge-review', { attemptId: attemptId(1), sentenceId: sentence.id, said: true }), /not in review yet/);
   const recalled = await call('judge-recall', { attemptId: attemptId(2), sentenceId: sentence.id, said: true });
   assert.deepEqual(recalled.review, { dueIds: [], postponed: 0, waiting: [], doneToday: 0, limit: 50, scheduled: 1 });
-  await assert.rejects(call('judge-review', { attemptId: attemptId(3), sentenceId: sentence.id, said: true }), /还没到复习时间/);
+  await assert.rejects(call('judge-review', { attemptId: attemptId(3), sentenceId: sentence.id, said: true }), /not due yet/);
 
   // Move the review day into the past, as if a day had gone by, and reopen the store.
   const file = path.join(dataDirectory, 'store.json');

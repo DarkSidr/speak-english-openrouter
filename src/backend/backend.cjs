@@ -20,18 +20,22 @@ const { loadAudioCatalog, findTtsModel, formatForModel, suggestedSetup } = requi
 const { userFacingError } = require('./speech-messages.cjs');
 const { SpeechError } = require('./speech/errors.cjs');
 const { recordingLevel } = require('./speech/wav.cjs');
-const { requestPronunciationFeedback } = require('./speech/feedback.cjs');
+const { requestPronunciationFeedback, requestReadingFeedback } = require('./speech/feedback.cjs');
+const { checkReadText, addReadCheck, clearReadChecks } = require('./read-checks.cjs');
 const { conversationSystemPrompt, conversationUserPrompt, parseConversationReply } = require('./conversation.cjs');
 const { replyText } = require('./model-reply.cjs');
 const { suggestQuestions, requireQuestion, addQuestions, removeQuestion, attachQuestionAudio } = require('./questions.cjs');
 const { recordListen, recordResponse } = require('./exercises.cjs');
-const { LANGUAGES, DEFAULT_TARGET } = require('./languages.cjs');
+const { LANGUAGES, DEFAULT_TARGET, isLanguage } = require('./languages.cjs');
 const { startDiagnosis, recordDiagnosis, recordLesson, recordConsolidation } = require('./study.cjs');
 const { registerLesson } = require('./lesson.cjs');
-const { t, setLanguage } = require('./messages.cjs');
+const { t } = require('./messages.cjs');
 
 // 30 seconds of 16 kHz mono 16-bit WAV is about 1.28 million base64 characters.
 const WAV_BASE64_MAX_CHARS = 1_400_000;
+// A whole fragment takes a few minutes to read; two minutes of the same WAV is about 5.1 million base64 characters.
+const READ_WAV_BASE64_MAX_CHARS = 5_200_000;
+const READ_CHECK_MAX_SECONDS = 120;
 // A whole-passage reading is kept as the browser recorded it (compressed), a few megabytes at most.
 const READING_BASE64_MAX_CHARS = 8_000_000;
 const READING_MAX_SECONDS = 600;
@@ -41,7 +45,12 @@ const MIC_TEST_SENTENCE = "I'll tell him about it.";
 const DESCRIPTION_MAX_CHARS = 220;
 
 function decodeWav(wavBase64) {
-  if (typeof wavBase64 !== 'string' || wavBase64 === '' || wavBase64.length > WAV_BASE64_MAX_CHARS) throw new Error(t('录音为空或太长。'));
+  if (typeof wavBase64 !== 'string' || wavBase64 === '' || wavBase64.length > WAV_BASE64_MAX_CHARS) throw new Error(t('The recording is empty or too long.'));
+  return new Uint8Array(Buffer.from(wavBase64, 'base64'));
+}
+
+function decodeReadWav(wavBase64) {
+  if (typeof wavBase64 !== 'string' || wavBase64 === '' || wavBase64.length > READ_WAV_BASE64_MAX_CHARS) throw new Error(t('The recording is empty or too long.'));
   return new Uint8Array(Buffer.from(wavBase64, 'base64'));
 }
 
@@ -105,19 +114,19 @@ function createBackend(ctx, services = {}) {
   const apiKey = () => secrets.get('openRouterKey');
   function requireApiKey() {
     const key = apiKey();
-    if (key === '') throw new Error(t('还没有填 OpenRouter 的 API 密钥，请到插件设置里填写。'));
+    if (key === '') throw new Error(t('The OpenRouter API key is missing. Enter it in the plugin\'s settings.'));
     return key;
   }
 
   function requireTtsSetup() {
     const current = settings();
-    if (current.ttsModel === '') throw new Error(t('还没有选择语音模型，请到插件设置里选择。'));
+    if (current.ttsModel === '') throw new Error(t('No speech model is selected. Choose one in the plugin\'s settings.'));
     return { modelId: current.ttsModel, voice: current.ttsVoice };
   }
 
   function requireSttModel() {
     const current = settings();
-    if (current.sttModel === '') throw new Error(t('还没有选择转写模型，请到插件设置里选择。'));
+    if (current.sttModel === '') throw new Error(t('No transcription model is selected. Choose one in the plugin\'s settings.'));
     return current.sttModel;
   }
 
@@ -133,7 +142,7 @@ function createBackend(ctx, services = {}) {
     let known = null;
     try { known = findTtsModel(await ensureCatalog(), modelId); } catch { known = null; }
     const format = formatForModel(known);
-    if (format === null) throw new Error(t('这个语音模型只返回 PCM 音频，无法保存和播放，请到设置里换一个支持 MP3 或 WAV 的模型。'));
+    if (format === null) throw new Error(t('This speech model returns only PCM audio, which cannot be stored or played. Choose a model that supports MP3 or WAV in settings.'));
     return format;
   }
 
@@ -182,7 +191,7 @@ function createBackend(ctx, services = {}) {
 
   function sentenceAudio({ sentenceId }) {
     const sentence = requireSentence(store.get(), sentenceId);
-    if (!sentence.audio) throw new Error(t('这一句还没有合成语音。'));
+    if (!sentence.audio) throw new Error(t('This sentence has no audio yet.'));
     const mime = sentence.audio.mime ?? 'audio/mpeg';
     return { base64: Buffer.from(audioFiles.read(sentenceId, mime)).toString('base64'), mime, seconds: sentence.audio.seconds };
   }
@@ -210,7 +219,7 @@ function createBackend(ctx, services = {}) {
 
   function questionAudio({ passageId, questionId }) {
     const question = requireQuestion(store.get(), passageId, questionId);
-    if (!question.audio) throw new Error(t('这个问句还没有合成语音。'));
+    if (!question.audio) throw new Error(t('This question has no audio yet.'));
     const mime = question.audio.mime ?? 'audio/mpeg';
     return { base64: Buffer.from(audioFiles.read(questionId, mime)).toString('base64'), mime, seconds: question.audio.seconds };
   }
@@ -286,7 +295,7 @@ function createBackend(ctx, services = {}) {
       options: { maxTokens: 900 },
       signal: ctx.signal,
     });
-    const parsed = parseConversationReply(replyText(message, t('自由对话')));
+    const parsed = parseConversationReply(replyText(message, t('Free conversation')));
     const audio = await speakText({ text: parsed.reply, modelId: tts.modelId, voice: tts.voice });
     return {
       transcript,
@@ -305,7 +314,7 @@ function createBackend(ctx, services = {}) {
     const sentence = requireSentence(state, sentenceId);
     const { targetLanguage } = requirePassage(state, sentence.passageId);
     const modelId = settings().feedbackModel;
-    if (modelId === '') throw new Error(t('还没有选择发音分析模型，请到插件设置里选择。'));
+    if (modelId === '') throw new Error(t('No pronunciation-analysis model is selected. Choose one in the plugin settings.'));
     const key = requireApiKey();
     const wav = decodeWav(wavBase64);
     const level = recordingLevel(wav);
@@ -327,6 +336,73 @@ function createBackend(ctx, services = {}) {
     return { feedback, recording };
   }
 
+  /**
+   * One read-aloud check of a whole fragment: transcribe it, compare it with the
+   * text word by word, ask the audio model what to improve, and keep the result
+   * in the history.
+   */
+  async function scoreReadCheck({ text, language, wavBase64 }) {
+    const current = settings();
+    const key = requireApiKey();
+    const sttModel = requireSttModel();
+    const feedbackModel = current.feedbackModel;
+    if (feedbackModel === '') throw new Error(t('No pronunciation-analysis model is selected. Choose one in the plugin settings.'));
+    const reference = checkReadText(text);
+    const code = isLanguage(language) ? language : current.targetLanguage;
+    const { full, tts, spaced } = LANGUAGES[code];
+    const wav = decodeReadWav(wavBase64);
+    const level = recordingLevel(wav);
+    const recording = level
+      ? { seconds: Math.round(level.seconds * 10) / 10, peakPercent: Math.round(level.peak * 1000) / 10 }
+      : null;
+    if (recording && recording.peakPercent < 0.5) {
+      throw new SpeechError('openrouter', 'silent-recording', `peak ${recording.peakPercent}% over ${recording.seconds} s`, null, { peak: recording.peakPercent });
+    }
+    if (recording && recording.seconds > READ_CHECK_MAX_SECONDS) throw new Error(t('The recording is too long. Read the text in two parts.'));
+    const transcription = await transcribeAudio({
+      wav,
+      modelId: sttModel,
+      language: tts,
+      key,
+      fetchImpl,
+      signal: ctx.signal,
+    });
+    const transcript = transcription.text.trim();
+    if (transcript === '') throw new SpeechError('openrouter', 'no-speech', 'OpenRouter heard no speech in the recording');
+    const comparison = compareTranscript(reference, transcript, { spaced });
+    const feedback = await requestReadingFeedback({
+      wav,
+      referenceText: reference,
+      languageFull: full,
+      modelId: feedbackModel,
+      key,
+      fetchImpl,
+      signal: ctx.signal,
+    });
+    // `text` already holds the reference, so the comparison does not repeat it.
+    const comparisonView = { ...comparison };
+    delete comparisonView.referenceText;
+    const record = {
+      id: randomUUID(),
+      createdAt: Date.now(),
+      language: code,
+      text: reference,
+      sttModel,
+      feedbackModel,
+      recording,
+      comparison: { ...comparisonView, sttModel, usage: transcription.usage ?? null },
+      feedback,
+    };
+    store.change(state => { addReadCheck(state, record); });
+    return { record, state: view() };
+  }
+
+  /** Forgets every stored read-aloud check. */
+  function clearReadCheckHistory() {
+    store.change(state => clearReadChecks(state));
+    return view();
+  }
+
   /** Generates the IPA and stress hint for one sentence with the text model and keeps it with the sentence. */
   async function pronunciationHint({ sentenceId, force }) {
     const state = store.get();
@@ -340,7 +416,7 @@ function createBackend(ctx, services = {}) {
 
   /** Remembers the lesson the frontend has just started for a passage, so that the lesson's agents get the passage. */
   function startLesson({ passageId, chatId }) {
-    if (!lessonAvailable) throw new Error(t('这个版本的 LearnHarness 不能把段落交给老师，请更新应用。'));
+    if (!lessonAvailable) throw new Error(t('This version of LearnHarness cannot hand a passage to the teacher. Please update the app.'));
     store.change(state => recordLesson(state, { passageId, chatId, now: Date.now() }));
     return view();
   }
@@ -361,9 +437,9 @@ function createBackend(ctx, services = {}) {
 
   function saveReading({ passageId, base64, mime, seconds }) {
     requirePassage(store.get(), passageId);
-    if (typeof base64 !== 'string' || base64 === '' || base64.length > READING_BASE64_MAX_CHARS) throw new Error(t('录音为空或太长。'));
-    if (typeof mime !== 'string' || !READING_MIME.test(mime)) throw new Error(t('不支持这种录音格式。'));
-    if (!Number.isFinite(seconds) || seconds <= 0 || seconds > READING_MAX_SECONDS) throw new Error(t('录音时长不对。'));
+    if (typeof base64 !== 'string' || base64 === '' || base64.length > READING_BASE64_MAX_CHARS) throw new Error(t('The recording is empty or too long.'));
+    if (typeof mime !== 'string' || !READING_MIME.test(mime)) throw new Error(t('This recording format is not supported.'));
+    if (!Number.isFinite(seconds) || seconds <= 0 || seconds > READING_MAX_SECONDS) throw new Error(t('The length of the recording is not valid.'));
     const bytes = new Uint8Array(Buffer.from(base64, 'base64'));
     // Write the file under the slot the store will pick, then record it: a crash in between leaves no dangling record.
     const slot = store.get().passages[passageId].firstReading ? 'latest' : 'first';
@@ -374,7 +450,7 @@ function createBackend(ctx, services = {}) {
 
   function readingAudio({ passageId, slot }) {
     const reading = requirePassage(store.get(), passageId)[slot === 'first' ? 'firstReading' : slot === 'latest' ? 'latestReading' : ''];
-    if (!reading) throw new Error(t('还没有这段录音。'));
+    if (!reading) throw new Error(t('This recording does not exist yet.'));
     return { base64: Buffer.from(audioFiles.readReading(passageId, slot)).toString('base64'), mime: reading.mime, seconds: reading.seconds };
   }
 
@@ -390,7 +466,7 @@ function createBackend(ctx, services = {}) {
     },
     'get-tts-voices': async ({ modelId }) => {
       const model = findTtsModel(await ensureCatalog(), modelId);
-      if (!model) throw new Error(t('目录里没有这个语音模型，请刷新目录或重新选择。'));
+      if (!model) throw new Error(t('This speech model is not in the catalog. Refresh the catalog or choose another one.'));
       return { voices: model.voices ?? [], voiceUnknown: model.voiceUnknown };
     },
     'test-connection': async () => ({ key: await checkKey({ key: requireApiKey(), fetchImpl, signal: ctx.signal }) }),
@@ -398,6 +474,8 @@ function createBackend(ctx, services = {}) {
     'test-transcription': testTranscription,
     'pronunciation-hint': pronunciationHint,
     'pronunciation-feedback': pronunciationFeedback,
+    'score-read-check': scoreReadCheck,
+    'clear-read-checks': clearReadCheckHistory,
     'conversation-reply': conversationReply,
     'save-settings': patch => { store.change(state => { state.settings = applySettingsPatch(state.settings, patch); }); return view(); },
     'set-secret': ({ name, value }) => { secrets.set(name, value); return view(); },
@@ -438,9 +516,7 @@ function createBackend(ctx, services = {}) {
 
   for (const [name, run] of Object.entries(operations)) {
     ctx.handle(name, async (input = {}) => {
-      // Messages follow the interface language, which a call may just have changed.
-      setLanguage(store.get().settings.language);
-      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(t('操作的输入格式不对。'));
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(t('The input of the operation is not in the right format.'));
       try { return await run(input); } catch (error) { throw userFacingError(error); }
     });
   }

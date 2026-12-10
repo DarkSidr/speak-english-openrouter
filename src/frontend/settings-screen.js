@@ -2,14 +2,12 @@ import { el, errorLine, errorText, lifetime } from './dom.js';
 import { recordWavFor } from './recorder.js';
 import { toBase64 } from './wav.js';
 import { renderComparison } from './assessment-view.js';
-import { LANGUAGES as INTERFACE_LANGUAGES, mark, setLanguage, t } from './i18n.js';
+import { mark, t } from './i18n.js';
 import { LANGUAGES } from './languages.js';
 import { languageRows } from './language-pair.js';
 
 const MIC_TEST_SENTENCE = "I'll tell him about it.";
 const MIC_TEST_MS = 4000;
-// Shown in their own language whatever the interface language is.
-const LANGUAGE_NAMES = { zh: 'Chinese', en: 'English' };
 const VOICE_SAME = '';
 
 /** One key: whether it is set, a field to paste a new one, save and clear. The stored value is never shown. */
@@ -19,24 +17,24 @@ function secretRow(env, parent, name, label, after) {
   const input = el('input', 'se-input');
   input.type = 'password';
   input.autocomplete = 'off';
-  input.placeholder = t('粘贴密钥');
+  input.placeholder = t('Paste the key');
   input.setAttribute('aria-label', label);
   const heading = el('div', 'se-secret-heading');
   heading.append(el('span', 'se-label', label), status);
   const controls = el('div', 'se-actions');
   controls.append(input);
   // The stored value is never sent back to the page, so the field is empty even when a key is set.
-  const hint = el('p', 'se-muted se-secret-hint', t('保存后输入框会清空，密钥不会回显；用下面的「检查密钥」验证它是否有效。'));
+  const hint = el('p', 'se-muted se-secret-hint', t('The field clears after saving and the key is never shown again; use "Check the key" below to verify it.'));
   row.append(heading, controls, hint);
   parent.append(row);
-  env.ui.button(controls, t('保存'), env.guarded(async () => {
+  env.ui.button(controls, t('Save'), env.guarded(async () => {
     env.apply(await env.ctx.call('set-secret', { name, value: input.value }));
     input.value = '';
   }), env.signal);
-  env.ui.button(controls, t('清除'), env.guarded(async () => env.apply(await env.ctx.call('clear-secret', { name }))), env.signal, { variant: 'ghost' });
+  env.ui.button(controls, t('Clear'), env.guarded(async () => env.apply(await env.ctx.call('clear-secret', { name }))), env.signal, { variant: 'ghost' });
   if (after) after(controls, row);
   return state => {
-    status.textContent = state.secrets[name] ? t('已设置') : t('未设置');
+    status.textContent = state.secrets[name] ? t('Set') : t('Not set');
     status.classList.toggle('se-set', state.secrets[name]);
   };
 }
@@ -77,26 +75,25 @@ function settingsRows(env, settings) {
   const row = (key, label, value, type, extras = {}, parse = input => input) => ({ key, label, value, type, ...extras, onChange: input => save({ [key]: parse(input) }) });
   const readsByChar = LANGUAGES[settings.nativeLanguage].readBy === 'char';
   return [
-    row('language', t('界面语言'), settings.language, 'dropdown', { description: t('切换后，侧边栏入口和页面标题要重启应用才更新。'), options: INTERFACE_LANGUAGES.map(value => ({ value, label: LANGUAGE_NAMES[value] })) }),
     ...languageRows(settings, save),
-    row('dailyReviewLimit', t('每日复习上限（次）'), settings.dailyReviewLimit, 'number', { min: 1, max: 500, step: 1 }, Number),
-    row('retention', t('目标保持率（%）'), Math.round(settings.retention * 100), 'number', { min: 70, max: 99, step: 1 }, input => Number(input) / 100),
-    row('readingSpeed', readsByChar ? t('读题速度（每秒几个字）') : t('读题速度（每秒几个词）'), settings.readingSpeed, 'number', {
+    row('dailyReviewLimit', t('Daily review limit (reviews)'), settings.dailyReviewLimit, 'number', { min: 1, max: 500, step: 1 }, Number),
+    row('retention', t('Target retention (%)'), Math.round(settings.retention * 100), 'number', { min: 70, max: 99, step: 1 }, input => Number(input) / 100),
+    row('readingSpeed', readsByChar ? t('Reading speed (characters per second)') : t('Reading speed (words per second)'), settings.readingSpeed, 'number', {
       min: 1, max: 20, step: 1,
-      description: readsByChar ? t('开始时限 = 母语的字数 ÷ 读题速度 + 思考时间。换母语时恢复默认值。') : t('开始时限 = 母语的词数 ÷ 读题速度 + 思考时间。换母语时恢复默认值。'),
+      description: readsByChar ? t('Start limit = characters of the cue in your language ÷ reading speed + thinking time. Changing your language resets this to the default.') : t('Start limit = words of the cue in your language ÷ reading speed + thinking time. Changing your language resets this to the default.'),
     }, Number),
-    row('startAllowanceSeconds', t('思考时间（秒）'), settings.startAllowanceSeconds, 'number', { min: 0, max: 30, step: 1 }, Number),
-    row('speakingTimeFactor', t('说话时限（原声时长的几倍）'), settings.speakingTimeFactor, 'number', { min: 1, max: 5, step: 0.5 }, Number),
-    row('cefrLevel', t('对话难度（CEFR）'), settings.cefrLevel, 'dropdown', { description: t('自由对话时模型使用的难度。'), options: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => ({ value: level, label: level })) }),
-    row('explainAfterFailures', t('几次没说出来后提示讲解'), settings.explainAfterFailures, 'number', { min: 1, max: 20, step: 1 }, Number),
-    row('handsFree', t('免提模式'), settings.handsFree, 'toggle', { description: t('自动开始和结束录音：说完停顿后自动提交；目前用于分段跟读、试背和自由对话。') }),
-    row('vadSilenceMs', t('静音多久后提交（毫秒）'), settings.vadSilenceMs, 'number', { min: 500, max: 5000, step: 100, description: t('免提模式下停顿这么久就当作说完了。') }, Number),
-    row('vadMinSpeechMs', t('最短语音（毫秒）'), settings.vadMinSpeechMs, 'number', { min: 100, max: 2000, step: 50, description: t('比这更短的声音当作噪音忽略。') }, Number),
-    row('vadSensitivity', t('语音检测灵敏度'), settings.vadSensitivity, 'dropdown', {
-      options: [{ value: 'low', label: t('低（嘈杂环境）') }, { value: 'medium', label: t('中') }, { value: 'high', label: t('高（安静环境）') }],
+    row('startAllowanceSeconds', t('Thinking time (seconds)'), settings.startAllowanceSeconds, 'number', { min: 0, max: 30, step: 1 }, Number),
+    row('speakingTimeFactor', t('Speaking limit (times the reference length)'), settings.speakingTimeFactor, 'number', { min: 1, max: 5, step: 0.5 }, Number),
+    row('cefrLevel', t('Conversation level (CEFR)'), settings.cefrLevel, 'dropdown', { description: t('The difficulty the free-conversation partner aims at.'), options: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map(level => ({ value: level, label: level })) }),
+    row('explainAfterFailures', t('Misses before an explanation is suggested'), settings.explainAfterFailures, 'number', { min: 1, max: 20, step: 1 }, Number),
+    row('handsFree', t('Hands-free mode'), settings.handsFree, 'toggle', { description: t('Start and end the recording automatically: a pause submits the take. Currently used for shadowing, recall and free conversation.') }),
+    row('vadSilenceMs', t('Submit after silence (ms)'), settings.vadSilenceMs, 'number', { min: 500, max: 5000, step: 100, description: t('In hands-free mode, a pause this long counts as the end of a take.') }, Number),
+    row('vadMinSpeechMs', t('Minimum speech (ms)'), settings.vadMinSpeechMs, 'number', { min: 100, max: 2000, step: 50, description: t('Shorter sounds are ignored as noise.') }, Number),
+    row('vadSensitivity', t('Speech detection sensitivity'), settings.vadSensitivity, 'dropdown', {
+      options: [{ value: 'low', label: t('Low (noisy room)') }, { value: 'medium', label: t('Medium') }, { value: 'high', label: t('High (quiet room)') }],
     }),
-    row('vadMaxMs', t('最长录音（毫秒）'), settings.vadMaxMs, 'number', { min: 10000, max: 300000, step: 5000, description: t('一段录音最多这么久，到时间会强制提交。') }, Number),
-    row('vadPreRollMs', t('预录缓冲（毫秒）'), settings.vadPreRollMs, 'number', { min: 0, max: 2000, step: 50, description: t('保留说话开始之前的一小段，避免切掉开头。') }, Number),
+    row('vadMaxMs', t('Maximum recording (ms)'), settings.vadMaxMs, 'number', { min: 10000, max: 300000, step: 5000, description: t('A take is sent at the latest after this long.') }, Number),
+    row('vadPreRollMs', t('Pre-roll buffer (ms)'), settings.vadPreRollMs, 'number', { min: 0, max: 2000, step: 50, description: t('Audio kept from before the detected speech start, so the first words are not cut off.') }, Number),
   ];
 }
 
@@ -108,7 +105,7 @@ function modelSection(env, parent) {
   const save = patch => env.guarded(async () => env.apply(await env.ctx.call('save-settings', patch)))();
   let choosing = false;
   const toggleRow = settings => ({
-    key: 'followCheap', label: t('翻译和讲解用的模型'), description: t('跟随应用的 cheap 档'), type: 'toggle', value: !settings.modelOverride && !choosing,
+    key: 'followCheap', label: t('Model for translation and explanation'), description: t('Follow the app\'s cheap slot'), type: 'toggle', value: !settings.modelOverride && !choosing,
     onChange: async follow => {
       choosing = !follow;
       if (follow) await save({ modelOverride: null });
@@ -130,9 +127,9 @@ function modelSection(env, parent) {
 
 const optionsFor = (items, current, labelOf) => {
   const options = [];
-  if (current === '' || items.every(item => item.id !== current)) options.push({ value: '', label: t('（未选择）') });
+  if (current === '' || items.every(item => item.id !== current)) options.push({ value: '', label: t('(not selected)') });
   for (const item of items) options.push({ value: item.id, label: labelOf(item) });
-  if (current !== '' && items.every(item => item.id !== current)) options.push({ value: current, label: t('{id}（不在当前目录里）', { id: current }) });
+  if (current !== '' && items.every(item => item.id !== current)) options.push({ value: current, label: t('{id} (not in the current catalog)', { id: current }) });
   return options;
 };
 
@@ -154,57 +151,57 @@ function fillSelect(select, options, value) {
 function speechSection(env, parent) {
   const root = el('div', 'se-speech');
   parent.append(root);
-  const catalogLine = el('p', 'se-muted', t('正在加载模型目录…'));
+  const catalogLine = el('p', 'se-muted', t('Loading the model catalog…'));
   const catalogActions = el('div', 'se-actions');
   const keyActions = el('div', 'se-actions se-key-test');
   const keyResult = el('p', 'se-muted se-key-result');
   root.append(catalogLine, catalogActions, keyActions, keyResult);
 
   const ttsSub = el('div', 'se-subsection');
-  const ttsTitle = el('h4', 'se-subtitle', t('合成语音（TTS）'));
-  const ttsField = selectField(t('语音模型'));
+  const ttsTitle = el('h4', 'se-subtitle', t('Speech synthesis (TTS)'));
+  const ttsField = selectField(t('Speech model'));
   ttsField.select.className = 'se-select';
-  const ttsSearch = field(t('搜索合成模型'), t('按名称或 ID 过滤'));
-  const ttsManual = field(t('或手动输入模型 ID'), 'author/model');
+  const ttsSearch = field(t('Search synthesis models'), t('Filter by name or id'));
+  const ttsManual = field(t('Or type a model id'), 'author/model');
   const ttsManualSave = el('div', 'se-actions');
   ttsManualSave.append();
   const ttsInfo = el('p', 'se-muted');
-  const voiceField = selectField(t('声音'));
-  const voiceManual = field(t('或手动输入声音 ID'), t('模型提供的声音 ID'));
+  const voiceField = selectField(t('Voice'));
+  const voiceManual = field(t('Or type a voice id'), t('A voice id published by the model'));
   const voiceManualSave = el('div', 'se-actions');
-  const questionField = selectField(t('问句的声音'));
+  const questionField = selectField(t('Voice for questions'));
   ttsSub.append(ttsTitle, ttsSearch.wrap, ttsField.wrap, ttsManual.wrap, ttsManualSave, ttsInfo, voiceField.wrap, voiceManual.wrap, voiceManualSave, questionField.wrap);
   root.append(ttsSub);
 
   const sttSub = el('div', 'se-subsection');
-  const sttTitle = el('h4', 'se-subtitle', t('录音转写（STT）'));
-  const sttField = selectField(t('转写模型'));
-  const sttSearch = field(t('搜索转写模型'), t('按名称或 ID 过滤'));
-  const sttManual = field(t('或手动输入模型 ID'), 'author/model');
+  const sttTitle = el('h4', 'se-subtitle', t('Transcription (STT)'));
+  const sttField = selectField(t('Transcription model'));
+  const sttSearch = field(t('Search transcription models'), t('Filter by name or id'));
+  const sttManual = field(t('Or type a model id'), 'author/model');
   const sttManualSave = el('div', 'se-actions');
   const sttInfo = el('p', 'se-muted');
   sttSub.append(sttTitle, sttSearch.wrap, sttField.wrap, sttManual.wrap, sttManualSave, sttInfo);
   root.append(sttSub);
 
   const feedbackSub = el('div', 'se-subsection');
-  const feedbackTitle = el('h4', 'se-subtitle', t('发音分析（AI，实验）'));
-  const feedbackNote = el('p', 'se-muted', t('把录音发给你选的多模态模型，让它估计发音、流利度和完整度并指出问题。这些是模型的估计，不是校准过的评分；每次分析都会产生费用。'));
-  const feedbackField = selectField(t('发音分析模型'));
-  const feedbackSearch = field(t('搜索发音分析模型'), t('按名称或 ID 过滤'));
-  const feedbackManual = field(t('或手动输入模型 ID'), 'author/model');
+  const feedbackTitle = el('h4', 'se-subtitle', t('Pronunciation analysis (AI, experimental)'));
+  const feedbackNote = el('p', 'se-muted', t('The recording is sent to the multimodal model you choose; it estimates pronunciation, fluency and completeness and points out problems. Both shadowing and the read-aloud check use this model. These are the model\'s estimates, not calibrated scores, and every analysis costs credit.'));
+  const feedbackField = selectField(t('Pronunciation analysis model'));
+  const feedbackSearch = field(t('Search pronunciation-analysis models'), t('Filter by name or id'));
+  const feedbackManual = field(t('Or type a model id'), 'author/model');
   const feedbackManualSave = el('div', 'se-actions');
   const feedbackInfo = el('p', 'se-muted');
   const feedbackAutoLabel = el('label', 'se-radio');
   const feedbackAutoInput = el('input');
   feedbackAutoInput.type = 'checkbox';
-  feedbackAutoLabel.append(feedbackAutoInput, t('每次提交录音后自动分析（AI，会产生费用）'));
+  feedbackAutoLabel.append(feedbackAutoInput, t('Analyse every submitted take automatically (AI, costs credit)'));
   feedbackAutoLabel.hidden = true;
-  const feedbackAutoNote = el('p', 'se-muted', t('开启后，分段跟读每提交一段录音就自动发送一次分析请求，不用再点按钮；每次分析都会产生费用。'));
+  const feedbackAutoNote = el('p', 'se-muted', t('When this is on, every scored shadowing take is sent to the pronunciation-analysis model automatically, with no button click. Each analysis makes one paid request.'));
   feedbackAutoNote.hidden = true;
   feedbackSub.append(feedbackTitle, feedbackNote, feedbackSearch.wrap, feedbackField.wrap, feedbackManual.wrap, feedbackManualSave, feedbackInfo, feedbackAutoLabel, feedbackAutoNote);
   root.append(feedbackSub);
 
-  const testsTitle = el('h4', 'se-subtitle', t('测试'));
+  const testsTitle = el('h4', 'se-subtitle', t('Tests'));
   const tests = el('div', 'se-actions');
   const testsResult = el('div', 'se-test-result');
   root.append(testsTitle, tests, testsResult);
@@ -280,14 +277,14 @@ function speechSection(env, parent) {
     questionField.wrap.hidden = voiceUnknown || !(voices?.length > 0);
     if (voices?.length > 0) {
       fillSelect(voiceField.select, [
-        { value: '', label: t('（默认声音）') },
+        { value: '', label: t('(default voice)') },
         ...voices.map(voice => ({ value: voice, label: voice })),
       ], voices.includes(settings.ttsVoice) ? settings.ttsVoice : '');
     }
     voiceManual.input.value = voiceUnknown ? settings.ttsVoice : '';
     if (voices?.length > 0) {
       fillSelect(questionField.select, [
-        { value: VOICE_SAME, label: t('与上面的声音相同') },
+        { value: VOICE_SAME, label: t('Same as the voice above') },
         ...voices.map(voice => ({ value: voice, label: voice })),
       ], settings.questionVoice);
       if (questionField.select.onChangeBound !== true) {
@@ -297,10 +294,10 @@ function speechSection(env, parent) {
     }
     const parts = [];
     if (model?.description) parts.push(model.description);
-    if (model?.speed) parts.push(t('该模型支持语速 {min}–{max} 倍；插件用播放器放慢，不额外发送语速。', { min: model.speed.min, max: model.speed.max }));
-    if (voices?.length > 0) parts.push(t('共 {count} 个声音，只能选这个模型自己的声音。', { count: voices.length }));
-    if (voiceUnknown) parts.push(t('这个模型不公开声音列表，请按提供方文档填写声音 ID。'));
-    if (model && model.formats?.length > 0 && !model.playableFormats?.length) parts.push(t('这个模型只返回 PCM 音频，插件无法保存和播放，请换一个模型。'));
+    if (model?.speed) parts.push(t('The model supports speed {min}–{max}×; the plugin slows playback itself and does not send a speed.', { min: model.speed.min, max: model.speed.max }));
+    if (voices?.length > 0) parts.push(t('{count} voices are published; only this model\'s own voices can be used.', { count: voices.length }));
+    if (voiceUnknown) parts.push(t('This model publishes no voice list; enter a voice id from the provider\'s documentation.'));
+    if (model && model.formats?.length > 0 && !model.playableFormats?.length) parts.push(t('This model returns only PCM audio, which the plugin cannot store or play. Choose another model.'));
     ttsInfo.textContent = parts.join(' ');
   }
 
@@ -365,11 +362,11 @@ function speechSection(env, parent) {
     feedbackManual.input.value = settings.feedbackModel;
     const model = catalog?.feedback?.find(item => item.id === settings.feedbackModel) ?? null;
     const parts = [];
-    if (settings.feedbackModel === '') parts.push(t('没有选择模型时，这个功能关闭。'));
+    if (settings.feedbackModel === '') parts.push(t('Nothing is sent until a model is chosen.'));
     else if (model) {
       if (model.description) parts.push(model.description);
-      parts.push(t('模型 ID：{id}', { id: model.id }));
-    } else parts.push(t('这个模型不在当前目录里，将按手填的 ID 使用。'));
+      parts.push(t('Model id: {id}', { id: model.id }));
+    } else parts.push(t('This model is not in the current catalog; the hand-typed id is used as it is.'));
     feedbackInfo.textContent = parts.join(' ');
     const hasModel = settings.feedbackModel !== '';
     feedbackAutoLabel.hidden = !hasModel;
@@ -380,19 +377,19 @@ function speechSection(env, parent) {
 
   function renderCatalog() {
     if (catalog === null) return;
-    const counts = t('目录：{tts} 个合成模型、{stt} 个转写模型、{feedback} 个发音分析模型', { tts: catalog.tts.length, stt: catalog.stt.length, feedback: catalog.feedback?.length ?? 0 });
-    const when = catalog.fetchedAt ? t('，更新于 {time}', { time: new Date(catalog.fetchedAt).toLocaleString() }) : '';
-    catalogLine.textContent = `${counts}${when}${catalog.stale ? t('（网络不可用，显示的是上次缓存的目录）') : ''}`;
+    const counts = t('Catalog: {tts} synthesis models, {stt} transcription models, {feedback} pronunciation-analysis models', { tts: catalog.tts.length, stt: catalog.stt.length, feedback: catalog.feedback?.length ?? 0 });
+    const when = catalog.fetchedAt ? t(', updated {time}', { time: new Date(catalog.fetchedAt).toLocaleString() }) : '';
+    catalogLine.textContent = `${counts}${when}${catalog.stale ? t(' (offline: showing the last cached catalog)') : ''}`;
   }
 
   async function loadCatalog(force) {
-    catalogLine.textContent = t('正在加载模型目录…');
+    catalogLine.textContent = t('Loading the model catalog…');
     try {
       catalog = await env.ctx.call('get-speech-catalog', { force });
       renderCatalog();
     } catch (cause) {
       catalog = null;
-      catalogLine.textContent = t('模型目录加载失败，可以按目录里的模型 ID 手动填写。');
+      catalogLine.textContent = t('The model catalog could not be loaded; you can enter a model id by hand.');
       env.error.show(cause);
     }
     renderTts();
@@ -401,16 +398,16 @@ function speechSection(env, parent) {
   }
 
   // The catalogs are public: this section works before a key is saved.
-  const refreshButton = env.ui.button(catalogActions, t('刷新模型目录'), () => void loadCatalog(true), env.signal);
-  env.ui.button(keyActions, t('检查密钥'), async () => {
+  const refreshButton = env.ui.button(catalogActions, t('Refresh the model catalog'), () => void loadCatalog(true), env.signal);
+  env.ui.button(keyActions, t('Check the key'), async () => {
     keyResult.classList.remove('se-error');
-    keyResult.textContent = t('正在检查密钥…');
+    keyResult.textContent = t('Checking the key…');
     try {
       const { key } = await env.ctx.call('test-connection');
-      const label = key.label ? t('（{label}）', { label: key.label }) : '';
-      const limit = key.limit === null ? t('额度：按账户余额') : t('额度：{limit} 美元', { limit: key.limit });
-      const used = key.usage === null ? '' : t('，已用 {usage} 美元', { usage: key.usage });
-      keyResult.textContent = t('密钥有效{label}。{limit}{used}。', { label, limit, used });
+      const label = key.label ? t('({label})', { label: key.label }) : '';
+      const limit = key.limit === null ? t('Limit: account balance') : t('Limit: {limit} USD', { limit: key.limit });
+      const used = key.usage === null ? '' : t(', used {usage} USD', { usage: key.usage });
+      keyResult.textContent = t('The key is valid{label}. {limit}{used}.', { label, limit, used });
     } catch (cause) {
       keyResult.textContent = '';
       env.error.show(cause);
@@ -431,16 +428,16 @@ function speechSection(env, parent) {
     if (!(await save({ [keyName]: value }))) return;
     if (keyName === 'sttModel') renderStt();
   };
-  env.ui.button(ttsManualSave, t('使用这个合成模型 ID'), () => void manualSave(ttsManual.input, 'ttsModel')(), env.signal);
-  env.ui.button(voiceManualSave, t('使用这个声音 ID'), () => void manualSave(voiceManual.input, 'ttsVoice')(), env.signal);
-  env.ui.button(sttManualSave, t('使用这个转写模型 ID'), () => void manualSave(sttManual.input, 'sttModel')(), env.signal);
-  env.ui.button(feedbackManualSave, t('使用这个发音分析模型 ID'), () => void manualSave(feedbackManual.input, 'feedbackModel')(), env.signal);
+  env.ui.button(ttsManualSave, t('Use this synthesis model id'), () => void manualSave(ttsManual.input, 'ttsModel')(), env.signal);
+  env.ui.button(voiceManualSave, t('Use this voice id'), () => void manualSave(voiceManual.input, 'ttsVoice')(), env.signal);
+  env.ui.button(sttManualSave, t('Use this transcription model id'), () => void manualSave(sttManual.input, 'sttModel')(), env.signal);
+  env.ui.button(feedbackManualSave, t('Use this pronunciation-analysis model id'), () => void manualSave(feedbackManual.input, 'feedbackModel')(), env.signal);
 
-  env.ui.confirmButton(tests, t('生成测试语音（会产生费用）'), async () => {
-    testsResult.replaceChildren(el('p', 'se-muted', t('正在生成测试语音…')));
+  env.ui.confirmButton(tests, t('Generate a test phrase (costs credit)'), async () => {
+    testsResult.replaceChildren(el('p', 'se-muted', t('Generating a test phrase…')));
     try {
       const audio = await env.ctx.call('test-voice');
-      testsResult.replaceChildren(el('p', 'se-muted', t('已生成 {seconds} 秒测试语音，正在播放。', { seconds: audio.seconds.toFixed(1) })));
+      testsResult.replaceChildren(el('p', 'se-muted', t('Generated {seconds} s of test speech; playing it now.', { seconds: audio.seconds.toFixed(1) })));
       await playOnce(audio.base64, audio.mime, env.signal);
     } catch (cause) {
       testsResult.replaceChildren();
@@ -448,17 +445,17 @@ function speechSection(env, parent) {
     }
   }, env.signal);
 
-  env.ui.button(tests, t('测试麦克风和转写'), async () => {
-    testsResult.replaceChildren(el('p', 'se-muted', t('正在录音，请读出：{sentence}', { sentence: MIC_TEST_SENTENCE })));
+  env.ui.button(tests, t('Test the microphone and transcription'), async () => {
+    testsResult.replaceChildren(el('p', 'se-muted', t('Recording; read this aloud: {sentence}', { sentence: MIC_TEST_SENTENCE })));
     try {
       const { wav } = await recordWavFor(MIC_TEST_MS, env.signal);
       if (env.signal.aborted) return;
-      testsResult.replaceChildren(el('p', 'se-muted', t('录音完成，正在转写…')));
+      testsResult.replaceChildren(el('p', 'se-muted', t('Recording finished; transcribing…')));
       const { comparison, recording } = await env.ctx.call('test-transcription', { wavBase64: toBase64(wav), referenceText: MIC_TEST_SENTENCE });
       if (env.signal.aborted) return;
       const result = el('div', 'se-result');
       renderComparison(result, comparison, 'en-US');
-      const level = recording ? el('p', 'se-muted', t('已录音 {seconds} 秒，峰值 {peak}%。', { seconds: recording.seconds, peak: recording.peakPercent })) : '';
+      const level = recording ? el('p', 'se-muted', t('Recorded {seconds} s, peak level {peak}%.', { seconds: recording.seconds, peak: recording.peakPercent })) : '';
       testsResult.replaceChildren(level, result);
     } catch (cause) {
       testsResult.replaceChildren();
@@ -491,7 +488,7 @@ export function mountSettings(ctx, ui, container, hostSignal) {
   const root = el('div', 'se-root se-settings');
   container.append(root);
   let state = null;
-  // The page is built again when the interface language changes; `page` ends the previous build's widgets.
+  // `page` ends the previous build's widgets.
   let page = lifetime(scope.signal);
   let updaters = [];
   let speech = null;
@@ -501,11 +498,8 @@ export function mountSettings(ctx, ui, container, hostSignal) {
     state: () => state,
     apply(next) {
       if (scope.signal.aborted || !next) return;
-      const languageChanged = next.settings.language !== state.settings.language;
       state = next;
       for (const update of updaters) update(state);
-      // Not from inside the host widget that reported the change: it is about to be replaced.
-      if (languageChanged) setTimeout(() => { if (!scope.signal.aborted) build(); }, 0);
     },
     guarded: action => async () => { try { await action(); env.error.clear(); } catch (cause) { if (!scope.signal.aborted) env.error.show(cause); } },
   };
@@ -514,15 +508,14 @@ export function mountSettings(ctx, ui, container, hostSignal) {
     page.abort();
     page = lifetime(scope.signal);
     updaters = [];
-    setLanguage(state.settings.language);
     root.replaceChildren();
-    root.append(el('h3', 'se-subtitle', t('OpenRouter 密钥')), el('p', 'se-muted', t('语音合成和录音转写都用这一把密钥，费用从 OpenRouter 余额里扣。密钥只保存在这台电脑上的插件数据目录里，保存后不再显示。')));
-    updaters.push(secretRow(env, root, 'openRouterKey', t('OpenRouter API 密钥')));
+    root.append(el('h3', 'se-subtitle', t('OpenRouter key')), el('p', 'se-muted', t('Speech synthesis and transcription both use this key, paid from your OpenRouter balance. The key is stored only in the plugin\'s data directory on this computer and is not shown again after saving.')));
+    updaters.push(secretRow(env, root, 'openRouterKey', t('OpenRouter API key')));
     const speechSlot = el('div');
-    root.append(el('h3', 'se-subtitle', t('语音（OpenRouter）')), speechSlot);
+    root.append(el('h3', 'se-subtitle', t('Speech (OpenRouter)')), speechSlot);
     speech = speechSection(env, speechSlot);
     const rowsSlot = el('div');
-    root.append(el('h3', 'se-subtitle', t('练习')), rowsSlot);
+    root.append(el('h3', 'se-subtitle', t('Practice')), rowsSlot);
     const rows = ui.widget(ctx.ui.mountSettingsRows(rowsSlot, { rows: settingsRows(env, state.settings) }, { signal: page.signal }), page.signal);
     updaters.push(next => rows.update({ rows: settingsRows(env, next.settings) }));
     updaters.push(modelSection(env, root));

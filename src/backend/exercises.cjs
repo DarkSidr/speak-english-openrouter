@@ -14,7 +14,7 @@ function upsert(state, fresh) {
   const existing = state.attempts.find(attempt => attempt.id === fresh.id);
   if (!existing) { state.attempts.push(fresh); return fresh; }
   const sameTarget = existing.kind === fresh.kind && existing.sentenceId === fresh.sentenceId && existing.questionId === fresh.questionId;
-  if (!sameTarget) throw new Error(t('这个练习记录编号已经用在别处了。'));
+  if (!sameTarget) throw new Error(t('This practice record id is already used elsewhere.'));
   return existing;
 }
 
@@ -27,10 +27,10 @@ function upsert(state, fresh) {
 function recordListen(state, { attemptId, sentenceId, understood, gap = null, rate = 1, now }) {
   requireAttemptId(attemptId);
   requireSentence(state, sentenceId);
-  if (typeof understood !== 'boolean') throw new Error(t('请选择听懂了还是没听懂。'));
-  if (gap !== null && !LISTEN_GAPS.includes(gap)) throw new Error(t('不认识的分类。'));
-  if (understood && gap !== null) throw new Error(t('听懂了的句子不需要分类。'));
-  if (!LISTEN_RATES.includes(rate)) throw new Error(t('播放速度不对。'));
+  if (typeof understood !== 'boolean') throw new Error(t('Choose whether you understood it or not.'));
+  if (gap !== null && !LISTEN_GAPS.includes(gap)) throw new Error(t('Unknown category.'));
+  if (understood && gap !== null) throw new Error(t('A sentence you understood needs no category.'));
+  if (!LISTEN_RATES.includes(rate)) throw new Error(t('The playback speed is not valid.'));
   const entry = upsert(state, { id: attemptId, sentenceId, kind: 'listen', at: now, understood, gap, rate });
   Object.assign(entry, { understood, gap, rate });
 }
@@ -42,8 +42,8 @@ function recordListen(state, { attemptId, sentenceId, understood, gap = null, ra
 function recordResponse(state, { attemptId, passageId, questionId, answered, timedOut = false, responseMs, speakMs, now }) {
   requireAttemptId(attemptId);
   requireQuestion(state, passageId, questionId);
-  if (typeof answered !== 'boolean') throw new Error(t('请选择接上了还是没接上。'));
-  if (typeof timedOut !== 'boolean' || (answered && timedOut)) throw new Error(t('超时标记不对。'));
+  if (typeof answered !== 'boolean') throw new Error(t('Choose whether you answered or missed it.'));
+  if (typeof timedOut !== 'boolean' || (answered && timedOut)) throw new Error(t('The timed-out flag is not valid.'));
   const entry = upsert(state, { id: attemptId, passageId, questionId, kind: 'respond', at: now, answered, timedOut, responseMs: null, speakMs: null });
   Object.assign(entry, { answered, timedOut, responseMs: durationOrNull(responseMs), speakMs: durationOrNull(speakMs) });
 }
