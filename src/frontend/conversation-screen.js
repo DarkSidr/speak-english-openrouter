@@ -226,7 +226,14 @@ export function conversationScreen(app, root, signal) {
     app.ui.button(back, t('← Back'), () => app.go({ name: 'home' }), signal, { variant: 'ghost' });
     root.append(back, el('h2', 'se-title', t('Conversation finished')));
     root.append(el('p', '', t('You spoke {count} times this conversation.', { count: turns.filter(turn => turn.role === 'user').length })));
-    const userWavs = turns.filter(turn => turn.role === 'user' && turn.wav instanceof Uint8Array).map(turn => turn.wav);
+    const userTurns = turns.filter(turn => turn.role === 'user');
+    if (userTurns.length > 0) {
+      root.append(el('p', 'se-label', t('What you said')));
+      const said = el('ul', 'se-word-list');
+      for (const turn of userTurns) said.append(el('li', '', turn.text));
+      root.append(said);
+    }
+    const userWavs = userTurns.filter(turn => turn.wav instanceof Uint8Array).map(turn => turn.wav);
     if (localAvailable && userWavs.length > 0) {
       root.append(el('p', 'se-label', t('Local pronunciation')));
       const localBox = el('div');
@@ -238,7 +245,7 @@ export function conversationScreen(app, root, signal) {
           if (merged.length === 0) throw new Error(t('There is no recording to assess.'));
           const { assessment } = await app.call('local-free-assessment', { language: app.state.settings.targetLanguage, wavBase64: toBase64(merged) });
           if (signal.aborted) return;
-          renderLocalAssessment(localBox, assessment);
+          renderLocalAssessment(localBox, assessment, { showTranscription: false });
         } catch (cause) {
           if (!signal.aborted) localBox.replaceChildren(el('p', 'se-muted', t('Local assessment unavailable: {reason}', { reason: cause?.message ?? String(cause) })));
         }

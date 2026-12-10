@@ -751,3 +751,16 @@ the conversation finishes:
   "too short" lines and no per-turn aggregation.
 - Shadowing, Recall, Review, Respond and Read-aloud still score their own takes.
 - Tests: WAV merging with a gap. `npm test` is 276 on Node 26.
+
+## Unreleased: a richer whole-session result
+
+The whole-session free result was only a score and a list of unclear words. The
+service now returns the free transcript's words with timestamps, an `unclear`
+flag and the recogniser's confidence; the view adds audio/speech duration,
+speaking rate, an "N of M words unclear" line, a word grid with unclear words
+highlighted, and the confidence for each unclear word.
+
+The conversation summary also lists the learner's turns as transcribed by the
+conversation model (more readable than the local Wav2Vec2 transcript) and hides
+the local transcription there; other free-speech screens keep it. `npm test` is
+276 on Node 26.
